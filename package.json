@@ -10,6 +10,7 @@
   "dependencies": {
     "gsap": "^3.12.7",
     "lenis": "^1.1.18",
+    "simple-icons": "^16.37.0",
     "three": "^0.186.1"
   },
   "devDependencies": {

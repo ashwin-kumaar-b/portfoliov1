@@ -15,6 +15,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { CONFIG } from '../config.js';
 import projectsData from '../../data/projects.json';
 import { createStars } from '../stars.js';
+import { createBeat } from '../beats.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -946,6 +947,131 @@ export function initMoon3D() {
   landingRingMesh.visible = false;
   scene.add(landingRingMesh);
 
+  // ── Real-Time Beats for Lander RCS Puffs & Touchdown Dust ──
+  // 1. Four RCS puff beats, one per corner
+  const rcsBeats = landerRcsPuffs.map((puff) => {
+    puff.material = puff.material.clone();
+    puff.visible = false;
+    puff.scale.set(0, 0, 0);
+
+    return createBeat({
+      build(tl) {
+        tl.set(puff, { visible: true }, 0);
+        // Scale from 0 to 1 and back to 0 over 0.5s burst
+        tl.fromTo(puff.scale,
+          { x: 0, y: 0, z: 0 },
+          { x: 1, y: 1, z: 1, duration: 0.25, ease: 'power2.out' },
+          0
+        );
+        tl.to(puff.scale, {
+          x: 0, y: 0, z: 0, duration: 0.25, ease: 'power2.in',
+        }, 0.25);
+
+        // Opacity 1 then 0 over 0.5s
+        tl.fromTo(puff.material,
+          { opacity: 1 },
+          { opacity: 0, duration: 0.5, ease: 'power2.in', onComplete: () => { puff.visible = false; } },
+          0
+        );
+      },
+    });
+  });
+
+  // 2. Touchdown dust & ring beat: dust bursts outward over 0.8s, ring scales 1->7 and fades 0.5->0 over 0.8s, haze fades over 1.2s
+  const touchdownState = {
+    progress: 0,
+    ringScale: 1,
+    ringOpacity: 0.5,
+    hazeOpacity: 0.25,
+  };
+
+  function updateTouchdown() {
+    const t = touchdownState.progress;
+    const ringScale = touchdownState.ringScale;
+    const ringOp = touchdownState.ringOpacity;
+    const hazeOp = touchdownState.hazeOpacity;
+
+    landingRingMesh.scale.set(ringScale, 1.0, ringScale);
+    landingRingMat.opacity = ringOp;
+    landingRingMesh.visible = ringOp > 0.001;
+
+    let dustFade = 0;
+    if (t < 1.0) {
+      dustFade = (1.0 - t * 0.75);
+    } else {
+      dustFade = hazeOp;
+    }
+
+    if (dustFade > 0.001) {
+      landingDustPoints.visible = true;
+      for (let i = 0; i < LANDING_DUST_COUNT; i++) {
+        const pD = landingDustData[i];
+        const r = (14.0 * Math.min(1.0, t)) * pD.speed;
+        const px = LANDER_X + pD.dirX * r;
+        const pz = LANDER_Z + pD.dirZ * r;
+        let py;
+        if (t < 1.0) {
+          py = getHeight(px, pz) + 0.04 + pD.loft * Math.sin(t * Math.PI) * 0.35;
+        } else {
+          py = getHeight(px, pz) + 0.04 + pD.loft * 0.08 * (hazeOp / 0.25);
+        }
+
+        landingDustPositions[i * 3]     = px;
+        landingDustPositions[i * 3 + 1] = py;
+        landingDustPositions[i * 3 + 2] = pz;
+
+        const c = 0.667 * dustFade;
+        landingDustColors[i * 3]     = c;
+        landingDustColors[i * 3 + 1] = c;
+        landingDustColors[i * 3 + 2] = c;
+      }
+      landingDustGeo.attributes.position.needsUpdate = true;
+      landingDustGeo.attributes.color.needsUpdate = true;
+    } else {
+      landingDustPoints.visible = false;
+    }
+  }
+
+  const touchdownBeat = createBeat({
+    build(tl) {
+      tl.fromTo(touchdownState,
+        { progress: 0, ringScale: 1, ringOpacity: 0.5 },
+        {
+          progress: 1,
+          ringScale: 7,
+          ringOpacity: 0,
+          duration: 0.8,
+          ease: 'power2.out',
+          onStart: () => {
+            landingRingMesh.visible = true;
+            landingDustPoints.visible = true;
+          },
+          onUpdate: updateTouchdown,
+        },
+        0
+      );
+
+      tl.fromTo(touchdownState,
+        { hazeOpacity: 0.25 },
+        {
+          hazeOpacity: 0,
+          duration: 1.2,
+          ease: 'power1.out',
+          onUpdate: updateTouchdown,
+          onComplete: () => {
+            landingDustPoints.visible = false;
+            landingRingMesh.visible = false;
+          },
+          onReverseComplete: () => {
+            landingDustPoints.visible = false;
+            landingRingMesh.visible = false;
+          },
+        },
+        0
+      );
+    },
+  });
+
   // ── 9. Lunar Dust (Pool of 80 gray THREE.Points, size 0.15) ──
   const DUST_COUNT = 80;
   const DUST_LIFETIME = 0.04;
@@ -1483,76 +1609,13 @@ export function initMoon3D() {
       landerFlameGroup.visible = false;
     }
 
-    // RCS puffs: visible when sin(pL * 90 + i) > 0.7 between pL 0.05 and 0.85
-    if (pL >= 0.05 && pL <= 0.85) {
-      for (let i = 0; i < 4; i++) {
-        landerRcsPuffs[i].visible = Math.sin(pL * 90.0 + i) > 0.7;
-      }
-    } else {
-      for (let i = 0; i < 4; i++) {
-        landerRcsPuffs[i].visible = false;
-      }
+    // RCS puffs: 4 real-time beats, one per corner, on when pL >= 0.05 + i * 0.2
+    for (let i = 0; i < 4; i++) {
+      rcsBeats[i].set(pL >= (0.05 + i * 0.2));
     }
 
-    // Landing dust burst from pL 0.90 to 1.0, centered under engine
-    if (pL >= 0.90 && pL < 1.0) {
-      const tL = (pL - 0.90) / 0.10;
-      const burstRadius = 14.0 * tL;
-      const fade = 1.0 - tL * 0.75; // reaches 0.25 at pL = 1.0
-
-      for (let i = 0; i < LANDING_DUST_COUNT; i++) {
-        const pD = landingDustData[i];
-        const r = burstRadius * pD.speed;
-        const px = LANDER_X + pD.dirX * r;
-        const pz = LANDER_Z + pD.dirZ * r;
-        const py = getHeight(px, pz) + 0.04 + pD.loft * Math.sin(tL * Math.PI) * 0.35;
-
-        landingDustPositions[i * 3]     = px;
-        landingDustPositions[i * 3 + 1] = py;
-        landingDustPositions[i * 3 + 2] = pz;
-
-        const c = 0.667 * fade;
-        landingDustColors[i * 3]     = c;
-        landingDustColors[i * 3 + 1] = c;
-        landingDustColors[i * 3 + 2] = c;
-      }
-      landingDustGeo.attributes.position.needsUpdate = true;
-      landingDustGeo.attributes.color.needsUpdate = true;
-      landingDustPoints.visible = true;
-
-      const ringScale = 1.0 + 13.0 * tL;
-      landingRingMesh.scale.set(ringScale, 1.0, ringScale);
-      landingRingMat.opacity = 0.5 * (1.0 - tL);
-      landingRingMesh.visible = true;
-    } else if (pL >= 1.0 && pT <= 0.05) {
-      // Faint low haze (opacity 0.25 fading to 0 by pT = 0.05)
-      const hazeT = pT / 0.05;
-      const hazeOpacity = 0.25 * (1.0 - hazeT);
-
-      for (let i = 0; i < LANDING_DUST_COUNT; i++) {
-        const pD = landingDustData[i];
-        const r = 14.0 * pD.speed;
-        const px = LANDER_X + pD.dirX * r;
-        const pz = LANDER_Z + pD.dirZ * r;
-        const py = getHeight(px, pz) + 0.04 + pD.loft * 0.08 * (1.0 - hazeT);
-
-        landingDustPositions[i * 3]     = px;
-        landingDustPositions[i * 3 + 1] = py;
-        landingDustPositions[i * 3 + 2] = pz;
-
-        const c = 0.667 * hazeOpacity;
-        landingDustColors[i * 3]     = c;
-        landingDustColors[i * 3 + 1] = c;
-        landingDustColors[i * 3 + 2] = c;
-      }
-      landingDustGeo.attributes.position.needsUpdate = true;
-      landingDustGeo.attributes.color.needsUpdate = true;
-      landingDustPoints.visible = hazeOpacity > 0.001;
-      landingRingMesh.visible = false;
-    } else {
-      landingDustPoints.visible = false;
-      landingRingMesh.visible = false;
-    }
+    // Touchdown dust & ring beat: on when pL >= 0.92
+    touchdownBeat.set(pL >= 0.92);
 
     // 1. Rover motion along straight path or Bezier curve entrance
     const roverBaseX = -10.0 + 220.0 * pT;
@@ -1903,7 +1966,7 @@ export function initMoon3D() {
   }
   window.addEventListener('resize', onWindowResize);
 
-  // ── 13. ScrollTrigger Setup (Follows exact city3d/rocket3d pattern) ──
+  // ── 13. ScrollTrigger Setup (Follows rocket3d pattern) ──
   let isSceneActive = true;
 
   ScrollTrigger.create({
@@ -1938,6 +2001,9 @@ export function initMoon3D() {
   return function disposeMoon3D() {
     window.removeEventListener('resize', onWindowResize);
     ScrollTrigger.getById('moon3d-trigger')?.kill();
+
+    touchdownBeat.tl.kill();
+    rcsBeats.forEach((b) => b.tl.kill());
 
     cardsContainer?.remove();
     blurLayer?.remove();

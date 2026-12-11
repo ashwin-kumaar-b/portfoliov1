@@ -6,10 +6,10 @@
 // Central runner style switch: "humanoid" | "cube" (default "humanoid")
 export const RUNNER_STYLE = 'cube';
 
-// City scene mode: "3d" | "2d" (default "3d")
-export const CITY_MODE = '3d';
+// City scene mode: "3d" | "2d" (default "3d") — ARCHIVED
+// export const CITY_MODE = '3d';
 
-// Bloom post-processing for 3D city: default true on desktop (>=768px), false on narrow screens
+// Bloom post-processing: default true on desktop (>=768px), false on narrow screens
 export const BLOOM = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
 
 // ── Contact configuration ──
@@ -25,24 +25,44 @@ export const CONTACT = {
 // ── Nav configuration ──
 export const NAV = {
   name: 'Ashwin',
+  targets: {
+    skills: { triggerId: 'skills-hackathons-trigger', selector: '#skills-hackathons', p: 0.00, label: 'Skills' },
+    hackathons: { triggerId: 'skills-hackathons-trigger', selector: '#skills-hackathons', p: 0.66, label: 'Hackathons' },
+    achievements: { triggerId: 'space-trigger', selector: '#scene-space', p: 0.04, label: 'Achievements' },
+    projects: { triggerId: 'moon3d-trigger', selector: '#scene-moon', p: 0.20, label: 'Projects' },
+    contact: { selector: '#contact', isPinned: false, label: 'Contact' },
+  },
   projectsScene: '#scene-moon',
   projectsP: 0.2,
 };
 
+// ── Hold support for scenes (in vh) ──
+export const holdVh = { skills: 0, hackathons: 0 };
+
+// ── Pre-launch & launch configuration (in vh) ──
+export const preLaunchVh = 60;
+export const rocketLaunchVh = 300;
+export const rocketTotalLen = preLaunchVh + rocketLaunchVh; // 360
+
 export const CONFIG = {
-  cityMode: CITY_MODE,
+  // cityMode: CITY_MODE, // ARCHIVED — city scene removed
   bloom: BLOOM,
   contact: CONTACT,
   nav: NAV,
+  holdVh: holdVh,
+  preLaunchVh,
+  rocketLaunchVh,
   // ── Scroll lengths per scene (in vh) ──
   // These control how much vertical scroll distance each pinned scene occupies.
   scrollLengths: {
     intro: 80,      // Fade-out duration
     flip: 150,      // Tile-flip transition
     run: 220,       // Silhouette run (fast & dynamic pace)
-    city: 350,      // Top-down city chase
-    irisLen: 110,   // Window iris / pane transition (in vh)
-    rocket: 300,    // Rocket launch
+    skills: 300,    // Skills & tech stack (DOM 2D scene)
+    hackathons: 320, // Hackathons mission briefing
+    // city: 350,      // ARCHIVED — Top-down city chase (restore with city scene)
+    irisLen: 110,   // Window iris / pane transition (in vh) — retained for reuse
+    rocket: rocketTotalLen, // Rocket launch pad & flight (pre-launch 60vh + launch 300vh = 360vh)
     space: 260,     // Deep space achievements
     moon: 280,      // Lunar surface (increased by 40% from 200)
     train: 500,     // Rover project train (horizontal scroll)

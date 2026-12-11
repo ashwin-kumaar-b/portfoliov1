@@ -1,0 +1,72 @@
+{
+  "groups": [
+    {
+      "id": "languages",
+      "label": "Languages",
+      "items": [
+        { "name": "Python", "icon": "python" },
+        { "name": "Java", "icon": "openjdk" },
+        { "name": "C", "icon": "c" },
+        { "name": "TypeScript", "icon": "typescript" },
+        { "name": "Dart", "icon": "dart" }
+      ],
+      "usedIn": ["CashPilot AI", "DeviceGuardian AI", "JeevaLink"]
+    },
+    {
+      "id": "backend",
+      "label": "Backend & Data",
+      "items": [
+        { "name": "FastAPI", "icon": "fastapi" },
+        { "name": "PostgreSQL", "icon": "postgresql" },
+        { "name": "SQLite", "icon": "sqlite" },
+        { "name": "Supabase", "icon": "supabase" }
+      ],
+      "usedIn": ["CashPilot AI", "DeviceGuardian AI"]
+    },
+    {
+      "id": "frontend",
+      "label": "Frontend & Mobile",
+      "items": [
+        { "name": "React", "icon": "react" },
+        { "name": "Vite", "icon": "vite" },
+        { "name": "Flutter", "icon": "flutter" },
+        { "name": "HTML", "icon": "html5" },
+        { "name": "MERN stack", "icon": "" }
+      ],
+      "usedIn": ["DeviceGuardian AI", "JeevaLink", "Portfolio"]
+    },
+    {
+      "id": "ml-ai",
+      "label": "ML & AI",
+      "items": [
+        { "name": "XGBoost", "icon": "" },
+        { "name": "scikit-learn", "icon": "scikitlearn" },
+        { "name": "Deep learning", "icon": "pytorch" },
+        { "name": "Sherpa-ONNX", "icon": "onnx" },
+        { "name": "Gemini API", "icon": "googlegemini" }
+      ],
+      "usedIn": ["RobochipX Winner", "CashPilot AI", "JeevaLink"]
+    },
+    {
+      "id": "tools",
+      "label": "Tools",
+      "items": [
+        { "name": "Git", "icon": "git" },
+        { "name": "GitHub", "icon": "github" },
+        { "name": "VS Code", "icon": "" }
+      ],
+      "usedIn": ["All Projects"]
+    }
+  ],
+  "experience": [
+    "Online internship, RD Infro Tech",
+    "Online internship, CodSoft"
+  ],
+  "domains": [
+    "Predictive maintenance",
+    "Disaster response",
+    "Smart cities",
+    "Fintech",
+    "Healthcare"
+  ]
+}

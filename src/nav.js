@@ -2,7 +2,7 @@
 // nav.js — Fixed Site Header & Navigation
 // ============================================================
 
-import { CONFIG, NAV, CONTACT } from './config.js';
+import { CONFIG, NAV } from './config.js';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
@@ -14,15 +14,96 @@ export function setNavLenis(instance) {
   navLenis = instance;
 }
 
+// ── Nav targets configuration and jump mappings ──
+export const NAV_TARGETS = [
+  {
+    id: 'skills',
+    label: 'Skills',
+    ariaLabel: 'Skills',
+    target: '#scene-skills',
+    triggerId: 'skills-hackathons-trigger',
+    selector: '#skills-hackathons',
+    p: 0.00,
+    staticId: 'static-skills',
+  },
+  {
+    id: 'hackathons',
+    label: 'Hackathons',
+    ariaLabel: 'Hackathons',
+    target: '#scene-hackathons',
+    triggerId: 'skills-hackathons-trigger',
+    selector: '#skills-hackathons',
+    p: 0.66,
+    staticId: 'static-hackathons',
+  },
+  {
+    id: 'achievements',
+    label: 'Achievements',
+    ariaLabel: 'Achievements',
+    target: '#scene-space',
+    triggerId: 'space-trigger',
+    selector: '#scene-space',
+    p: 0.04,
+    staticId: 'static-achievements',
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    ariaLabel: 'Projects',
+    target: '#scene-moon',
+    triggerId: 'moon3d-trigger',
+    selector: '#scene-moon',
+    p: 0.20,
+    staticId: 'static-projects',
+  },
+  {
+    id: 'contact',
+    label: 'Contact',
+    ariaLabel: 'Contact',
+    target: '#contact',
+    selector: '#contact',
+    isPinned: false,
+    staticId: 'contact',
+  },
+];
+
+let globalLinkElements = {};
+
+function getNavHeight() {
+  if (typeof window !== 'undefined' && window.innerWidth <= 700) {
+    return 48;
+  }
+  return 56;
+}
+
+function findScrollTrigger(def) {
+  if (!ScrollTrigger.getAll) return null;
+  const triggers = ScrollTrigger.getAll();
+  return triggers.find((st) => {
+    if (def.triggerId && st.vars?.id === def.triggerId) return true;
+    if (def.selector) {
+      const el = document.querySelector(def.selector);
+      if (el && (st.trigger === el || st.vars?.trigger === el)) return true;
+    }
+    return false;
+  }) || null;
+}
+
+function hideNavLink(id) {
+  const pair = globalLinkElements[id];
+  if (pair) {
+    if (pair.desktop) pair.desktop.style.display = 'none';
+    if (pair.mobile) pair.mobile.style.display = 'none';
+  }
+}
+
 /**
- * Scroll smoothly to an element selector, scene percentage, or pixel offset.
- * @param {string|number|{scene: string, p: number}} target
+ * Scroll to target using the unified jump helper.
+ * Pinned targets: st.start + p * (st.end - st.start)
+ * Non-pinned targets: element top offset by nav height + 12px
+ * @param {string|number|object} target
  */
 export function scrollToTarget(target) {
-  let y = 0;
-
-  const navConfig = NAV || CONFIG.nav || { name: 'Ashwin', projectsScene: '#scene-moon', projectsP: 0.2 };
-
   const staticContent = document.getElementById('static-content');
   const isStatic = (
     !ScrollTrigger.getAll ||
@@ -30,108 +111,102 @@ export function scrollToTarget(target) {
     (staticContent && !staticContent.hasAttribute('hidden'))
   );
 
-  const rawTarget = typeof target === 'string' ? target.toLowerCase() : '';
+  let targetKey = '';
+  if (typeof target === 'string') {
+    const raw = target.toLowerCase().replace('#', '').replace('scene-', '');
+    if (raw === 'skill' || raw === 'skills') targetKey = 'skills';
+    else if (raw === 'hackathon' || raw === 'hackathons') targetKey = 'hackathons';
+    else if (raw === 'achievement' || raw === 'achievements' || raw === 'space') targetKey = 'achievements';
+    else if (raw === 'project' || raw === 'projects' || raw === 'moon') targetKey = 'projects';
+    else if (raw === 'contact') targetKey = 'contact';
+    else if (raw === 'top') targetKey = 'top';
+  }
 
   // ── Static / Classic Mode Navigation ──
   if (isStatic) {
-    let targetEl = null;
-    if (rawTarget.includes('skill')) {
-      targetEl = document.getElementById('static-skills');
-    } else if (rawTarget.includes('hackathon')) {
-      targetEl = document.getElementById('static-hackathons');
-    } else if (rawTarget.includes('domain')) {
-      targetEl = document.getElementById('static-domains');
-    } else if (rawTarget.includes('achievement')) {
-      targetEl = document.getElementById('static-achievements');
-    } else if (rawTarget.includes('project')) {
-      targetEl = document.getElementById('static-projects');
-    } else if (rawTarget.includes('contact')) {
-      targetEl = document.getElementById('contact');
-    } else if (rawTarget === '#top' || rawTarget === 'top') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (targetKey === 'top' || target === '#top' || target === 0) {
+      window.scrollTo(0, 0);
       return;
+    }
+
+    const def = NAV_TARGETS.find((item) => item.id === targetKey);
+    let targetEl = null;
+    if (def && def.staticId) {
+      targetEl = document.getElementById(def.staticId);
+    } else if (typeof target === 'string') {
+      targetEl = document.querySelector(target);
     }
 
     if (targetEl) {
-      const navHeaderHeight = 75;
-      const targetY = targetEl.getBoundingClientRect().top + window.scrollY - navHeaderHeight;
-      window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+      const navOffset = getNavHeight() + 12;
+      const targetY = targetEl.getBoundingClientRect().top + window.scrollY - navOffset;
+      window.scrollTo(0, Math.max(0, targetY));
       return;
     }
   }
 
-  // Normalize friendly aliases for 3D Cinematic Mode
-  if (target === '#skills' || target === 'skills') {
-    target = { scene: '#scene-city', pCity: 0.20 };
-  } else if (target === '#hackathons' || target === 'hackathons') {
-    target = { scene: '#scene-city', pCity: 0.44 };
-  } else if (target === '#domains' || target === 'domains') {
-    target = { scene: '#scene-city', pCity: 0.68 };
-  } else if (target === '#achievements' || target === 'achievements') {
-    target = { scene: '#scene-space', p: 0.20 };
-  } else if (target === '#projects' || target === 'projects') {
-    target = { scene: navConfig.projectsScene || '#scene-moon', p: navConfig.projectsP ?? 0.2 };
-  } if (typeof target === 'string') {
-    if (target === '#top' || target === 'top') {
-      y = 0;
-    } else if (target === '#contact' || target === 'contact') {
-      const contactEl = document.getElementById('contact');
-      if (contactEl) {
-        const maxScroll = Math.max(
-          document.documentElement.scrollHeight,
-          document.body.scrollHeight
-        ) - window.innerHeight;
-        const elTop = contactEl.getBoundingClientRect().top + window.scrollY;
-        y = Math.min(elTop, maxScroll);
-      } else {
-        y = 0;
-      }
-    } else {
-      const el = document.querySelector(target);
-      if (el) {
-        y = el.getBoundingClientRect().top + window.scrollY;
-      } else {
-        y = 0;
-      }
-    }
+  // ── 3D / Cinematic Mode Navigation ──
+  let y = 0;
+
+  if (target === 0 || target === 'top' || target === '#top' || targetKey === 'top') {
+    y = 0;
   } else if (typeof target === 'number') {
     y = target;
-  } else if (target && typeof target === 'object' && target.scene) {
-    const sceneEl = document.querySelector(target.scene);
-    const sceneId = target.scene.replace('#', '');
-    const st = ScrollTrigger.getAll
-      ? ScrollTrigger.getAll().find((s) => s.pin && (
-          s.trigger === sceneEl ||
-          s.vars?.trigger === sceneEl ||
-          (s.vars?.id && s.vars.id.includes(sceneId))
-        ))
-      : null;
+  } else {
+    const def = NAV_TARGETS.find((item) => (
+      item.id === targetKey ||
+      item.target === target ||
+      (typeof target === 'string' && (target === item.target || target === `#${item.id}` || target === item.id))
+    ));
 
-    if (st && typeof st.start === 'number' && typeof st.end === 'number') {
-      let p = 0;
-      if (typeof target.pCity === 'number') {
-        const is3D = st.vars?.id === 'city3d-trigger';
-        const cityLen = CONFIG.scrollLengths?.city || 350;
-        const irisLen = CONFIG.scrollLengths?.irisLen ?? 110;
-        const total = is3D ? (cityLen + irisLen) : cityLen;
-        p = Math.min(1, Math.max(0, target.pCity * (cityLen / total)));
-      } else if (typeof target.p === 'number') {
-        p = target.p;
+    if (def) {
+      if (def.isPinned === false || def.id === 'contact') {
+        const contactEl = document.getElementById('contact');
+        if (contactEl) {
+          const navOffset = getNavHeight() + 12;
+          const elTop = contactEl.getBoundingClientRect().top + window.scrollY - navOffset;
+          const maxScroll = Math.max(
+            document.documentElement.scrollHeight,
+            document.body.scrollHeight
+          ) - window.innerHeight;
+          y = Math.min(Math.max(0, elTop), maxScroll);
+        } else {
+          y = 0;
+        }
+      } else {
+        const st = findScrollTrigger(def);
+        if (!st || typeof st.start !== 'number' || typeof st.end !== 'number') {
+          console.warn(`[Nav] Missing ScrollTrigger for "${def.label}": triggerId "${def.triggerId}". Link hidden.`);
+          hideNavLink(def.id);
+          return;
+        }
+        y = st.start + def.p * (st.end - st.start);
       }
-      y = st.start + p * (st.end - st.start);
-    } else if (sceneEl) {
-      y = sceneEl.getBoundingClientRect().top + window.scrollY;
-    } else {
-      y = 0;
+    } else if (target && typeof target === 'object' && (target.triggerId || target.scene)) {
+      const st = findScrollTrigger({ triggerId: target.triggerId, selector: target.scene });
+      if (st && typeof st.start === 'number' && typeof st.end === 'number') {
+        const p = typeof target.p === 'number' ? target.p : 0;
+        y = st.start + p * (st.end - st.start);
+      } else {
+        const el = target.scene ? document.querySelector(target.scene) : null;
+        if (el) {
+          y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - getNavHeight());
+        }
+      }
+    } else if (typeof target === 'string') {
+      const el = document.querySelector(target);
+      if (el) {
+        y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - (getNavHeight() + 12));
+      }
     }
   }
 
-  // Smooth scroll using Lenis when available, fallback to native smooth
+  // Jump execution: lenis.scrollTo(y, { immediate: true }) when Lenis exists, otherwise window.scrollTo(0, y)
   const lenis = navLenis || (typeof window !== 'undefined' && (window.__lenis || window.lenis));
   if (lenis && typeof lenis.scrollTo === 'function') {
-    lenis.scrollTo(y, { duration: 1.2 });
+    lenis.scrollTo(y, { immediate: true });
   } else {
-    window.scrollTo({ top: y, behavior: 'smooth' });
+    window.scrollTo(0, y);
   }
 
   if (typeof ScrollTrigger.update === 'function') {
@@ -151,13 +226,7 @@ export function initNav(lenisInstance = null) {
     return;
   }
 
-  const navConfig = NAV || CONFIG.nav || { name: 'Ashwin', projectsScene: '#scene-moon', projectsP: 0.2 };
-  const contactConfig = CONTACT || CONFIG.contact || {};
-  const hasResume = Boolean(
-    contactConfig.resume &&
-    contactConfig.resume.trim() !== '' &&
-    contactConfig.resume.trim() !== '#'
-  );
+  const navConfig = NAV || CONFIG.nav || { name: 'Ashwin' };
 
   // 1. Build Header Container
   const header = document.createElement('header');
@@ -175,7 +244,7 @@ export function initNav(lenisInstance = null) {
   const logoLink = document.createElement('a');
   logoLink.href = '#top';
   logoLink.className = 'site-nav-logo';
-  logoLink.setAttribute('aria-label', `${navConfig.name} - Back to top`);
+  logoLink.setAttribute('aria-label', `${navConfig.name || 'Ashwin'} - Back to top`);
 
   const cubeSpan = document.createElement('span');
   cubeSpan.className = 'site-nav-cube';
@@ -216,7 +285,7 @@ export function initNav(lenisInstance = null) {
   linksWrap.appendChild(lineTrack);
   centerDiv.appendChild(linksWrap);
 
-  // Right (Desktop): Resume (conditional), Classic view
+  // Right (Desktop): Classic view button
   const rightDiv = document.createElement('div');
   rightDiv.className = 'site-nav-right';
 
@@ -235,7 +304,7 @@ export function initNav(lenisInstance = null) {
   overlay.className = 'site-nav-overlay';
   overlay.setAttribute('aria-hidden', 'true');
 
-  // Overlay Header with Logo and prominent Close Button
+  // Overlay Header with Logo and Close Button
   const overlayHeader = document.createElement('div');
   overlayHeader.className = 'site-nav-overlay-header';
 
@@ -243,7 +312,7 @@ export function initNav(lenisInstance = null) {
   overlayLogo.className = 'site-nav-overlay-logo';
   overlayLogo.innerHTML = `
     <span class="site-nav-cube" aria-hidden="true"></span>
-    <span>ASHWIN</span>
+    <span>${navConfig.name ? navConfig.name.toUpperCase() : 'ASHWIN'}</span>
   `;
 
   const overlayCloseBtn = document.createElement('button');
@@ -262,71 +331,42 @@ export function initNav(lenisInstance = null) {
   const overlayContent = document.createElement('div');
   overlayContent.className = 'site-nav-overlay-content';
 
-  // ── Build Navigation Links ──
-  const navItems = [
-    { id: 'skills', label: 'Skills', target: '#skills' },
-    { id: 'hackathons', label: 'Hackathons', target: '#hackathons' },
-    { id: 'domains', label: 'Domains', target: '#domains' },
-    { id: 'achievements', label: 'Achievements', target: '#achievements' },
-    { id: 'projects', label: 'Projects', target: '#projects' },
-    { id: 'contact', label: 'Contact', target: '#contact' },
-  ];
-
+  // ── Build Navigation Links: Skills, Hackathons, Achievements, Projects, Contact ──
   const linkElements = {};
+  globalLinkElements = linkElements;
 
-  navItems.forEach((item) => {
-    // Desktop Link
+  NAV_TARGETS.forEach((item) => {
+    // Desktop Link: real <a> with aria-label
     const link = document.createElement('a');
     link.href = item.target;
     link.className = 'site-nav-link';
     link.setAttribute('data-nav', item.id);
+    link.setAttribute('aria-label', item.ariaLabel || item.label);
     link.textContent = item.label;
     link.addEventListener('click', (e) => {
       e.preventDefault();
-      scrollToTarget(item.target);
+      scrollToTarget(item.id);
     });
     linksContainer.appendChild(link);
 
-    // Mobile Link
+    // Mobile Link: real <a> with aria-label
     const mobileLink = document.createElement('a');
     mobileLink.href = item.target;
     mobileLink.className = 'site-nav-overlay-link';
     mobileLink.setAttribute('data-nav', item.id);
+    mobileLink.setAttribute('aria-label', item.ariaLabel || item.label);
     mobileLink.textContent = item.label;
     mobileLink.addEventListener('click', (e) => {
       e.preventDefault();
       closeOverlay();
-      scrollToTarget(item.target);
+      scrollToTarget(item.id);
     });
     overlayContent.appendChild(mobileLink);
 
     linkElements[item.id] = { desktop: link, mobile: mobileLink };
   });
 
-  let resumeLink = null;
-  if (hasResume) {
-    resumeLink = document.createElement('a');
-    resumeLink.href = contactConfig.resume;
-    resumeLink.className = 'site-nav-link';
-    resumeLink.setAttribute('data-nav', 'resume');
-    resumeLink.setAttribute('target', '_blank');
-    resumeLink.setAttribute('rel', 'noopener noreferrer');
-    resumeLink.setAttribute('download', '');
-    resumeLink.textContent = 'Resume';
-    rightDiv.appendChild(resumeLink);
-
-    const mobileResumeLink = document.createElement('a');
-    mobileResumeLink.href = contactConfig.resume;
-    mobileResumeLink.className = 'site-nav-overlay-link';
-    mobileResumeLink.setAttribute('data-nav', 'resume');
-    mobileResumeLink.setAttribute('target', '_blank');
-    mobileResumeLink.setAttribute('rel', 'noopener noreferrer');
-    mobileResumeLink.setAttribute('download', '');
-    mobileResumeLink.textContent = 'Resume';
-    overlayContent.appendChild(mobileResumeLink);
-  }
-
-  // View Mode Switch Button (Toggles between Classic view and 3D View 🚀)
+  // Classic view button (placed directly after the nav links)
   const classicBtn = document.createElement('button');
   classicBtn.type = 'button';
   classicBtn.className = 'site-nav-btn site-nav-classic';
@@ -354,7 +394,7 @@ export function initNav(lenisInstance = null) {
   });
   overlayContent.appendChild(mobileClassicBtn);
 
-  // Dedicated bottom exit button inside mobile menu
+  // Bottom exit button in mobile menu
   const bottomExitBtn = document.createElement('button');
   bottomExitBtn.type = 'button';
   bottomExitBtn.className = 'site-nav-overlay-bottom-exit';
@@ -370,7 +410,7 @@ export function initNav(lenisInstance = null) {
   overlay.appendChild(overlayContent);
   header.appendChild(overlay);
 
-  // Prepend to body as first child
+  // Prepend header to body as first child
   document.body.prepend(header);
 
   // ── Overlay Toggle Logic ──
@@ -410,7 +450,6 @@ export function initNav(lenisInstance = null) {
 
   overlayCloseBtn.addEventListener('click', closeOverlay);
 
-  // Close when clicking directly on overlay backdrop
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) {
       closeOverlay();
@@ -441,7 +480,6 @@ export function initNav(lenisInstance = null) {
   window.__syncNavModeLabels = syncNavModeLabels;
   syncNavModeLabels();
 
-  // ── Click Handlers for Navigation ──
   logoLink.addEventListener('click', (e) => {
     e.preventDefault();
     closeOverlay();
@@ -449,8 +487,6 @@ export function initNav(lenisInstance = null) {
   });
 
   // ── Active Link State Management ──
-  let isContactActive = false;
-
   function setElementActive(el, active) {
     if (!el) return;
     if (active) {
@@ -465,7 +501,7 @@ export function initNav(lenisInstance = null) {
   function updateNavLine(activeKey) {
     if (!linksWrap) return;
     const pair = linkElements[activeKey];
-    if (pair && pair.desktop) {
+    if (pair && pair.desktop && pair.desktop.style.display !== 'none') {
       const trackRect = linksWrap.getBoundingClientRect();
       const linkRect = pair.desktop.getBoundingClientRect();
       const leftOffset = Math.max(0, linkRect.left - trackRect.left);
@@ -486,7 +522,7 @@ export function initNav(lenisInstance = null) {
   }
 
   function setNavSectionActive(activeKey) {
-    navItems.forEach((item) => {
+    NAV_TARGETS.forEach((item) => {
       const isActive = item.id === activeKey;
       const pair = linkElements[item.id];
       if (pair) {
@@ -497,131 +533,94 @@ export function initNav(lenisInstance = null) {
     updateNavLine(activeKey);
   }
 
-  function updateActiveLinks() {
-    const contactEl = document.getElementById('contact');
-    let inContact = isContactActive;
-    if (contactEl) {
-      const rect = contactEl.getBoundingClientRect();
-      const winH = window.innerHeight;
-      if (rect.top < winH * 0.75 && rect.bottom > 50) {
-        inContact = true;
-      }
-    }
-    const docH = Math.max(
-      document.documentElement.scrollHeight,
-      document.body.scrollHeight
+  // Check triggers availability and hide link if trigger is missing
+  function verifyTriggers() {
+    const isStatic = (
+      !ScrollTrigger.getAll ||
+      ScrollTrigger.getAll().length === 0 ||
+      (document.getElementById('static-content')?.hasAttribute('hidden') === false)
     );
-    const maxScroll = docH - window.innerHeight;
-    if (maxScroll > 0 && window.scrollY >= maxScroll - 60) {
-      inContact = true;
-    }
+    if (isStatic) return;
 
-    if (inContact) {
-      setNavSectionActive('contact');
-      return;
-    }
-
-    // Check Projects (Moon scene)
-    let isMoonActive = false;
-    if (ScrollTrigger.getAll) {
-      const moonST = ScrollTrigger.getAll().find(
-        (st) => st.pin && (st.trigger === document.querySelector('#scene-moon') || st.vars?.id === 'moon3d-trigger')
-      );
-      if (moonST && typeof moonST.progress === 'number' && moonST.isActive) {
-        const p = moonST.progress;
-        if (p >= 0.12 && p <= 0.75) {
-          isMoonActive = true;
+    NAV_TARGETS.forEach((def) => {
+      if (def.triggerId) {
+        const st = findScrollTrigger(def);
+        if (!st) {
+          console.warn(`[Nav] Missing ScrollTrigger for "${def.label}": triggerId "${def.triggerId}". Link hidden.`);
+          hideNavLink(def.id);
+        } else if (linkElements[def.id]) {
+          if (linkElements[def.id].desktop) linkElements[def.id].desktop.style.display = '';
+          if (linkElements[def.id].mobile) linkElements[def.id].mobile.style.display = '';
         }
       }
-    }
+    });
+  }
 
-    if (isMoonActive) {
-      setNavSectionActive('projects');
-      return;
-    }
-
-    // Check Achievements (Space scene)
-    let isSpaceActive = false;
-    if (ScrollTrigger.getAll) {
-      const spaceST = ScrollTrigger.getAll().find(
-        (st) => st.pin && (st.trigger === document.querySelector('#scene-space') || st.vars?.id === 'space-trigger')
-      );
-      if (spaceST && spaceST.isActive) {
-        isSpaceActive = true;
-      }
-    }
-
-    if (isSpaceActive) {
-      setNavSectionActive('achievements');
-      return;
-    }
-
-    // Check City scene (Skills, Hackathons, Domains)
-    if (ScrollTrigger.getAll) {
-      const cityST = ScrollTrigger.getAll().find(
-        (st) => st.pin && (
-          st.trigger === document.querySelector('#scene-city') ||
-          st.vars?.id === 'city3d-trigger' ||
-          st.vars?.id === 'city-trigger'
-        )
-      );
-      if (cityST && cityST.isActive && typeof cityST.progress === 'number') {
-        const is3D = cityST.vars?.id === 'city3d-trigger';
-        const cityLen = CONFIG.scrollLengths?.city || 350;
-        const irisLen = CONFIG.scrollLengths?.irisLen ?? 110;
-        const total = is3D ? (cityLen + irisLen) : cityLen;
-        const pCity = (cityST.progress * total) / cityLen;
-
-        if (pCity < 0.36) {
-          setNavSectionActive('skills');
-          return;
-        } else if (pCity < 0.58) {
-          setNavSectionActive('hackathons');
-          return;
-        } else if (pCity <= 0.88) {
-          setNavSectionActive('domains');
-          return;
-        }
-      }
-    }
-
-    // Static mode active tracking
+  function updateActiveLinks() {
     const staticContent = document.getElementById('static-content');
-    if (staticContent && !staticContent.hasAttribute('hidden')) {
+    const isStatic = (
+      !ScrollTrigger.getAll ||
+      ScrollTrigger.getAll().length === 0 ||
+      (staticContent && !staticContent.hasAttribute('hidden'))
+    );
+
+    let activeKey = null;
+
+    if (isStatic) {
       const staticSecs = [
+        { id: 'skills', el: document.getElementById('static-skills') },
+        { id: 'hackathons', el: document.getElementById('static-hackathons') },
         { id: 'projects', el: document.getElementById('static-projects') },
         { id: 'achievements', el: document.getElementById('static-achievements') },
-        { id: 'hackathons', el: document.getElementById('static-hackathons') },
-        { id: 'skills', el: document.getElementById('static-skills') },
-        { id: 'domains', el: document.getElementById('static-domains') },
+        { id: 'contact', el: document.getElementById('contact') },
       ];
       for (const item of staticSecs) {
         if (item.el) {
           const r = item.el.getBoundingClientRect();
           if (r.top <= window.innerHeight * 0.45 && r.bottom >= 60) {
-            setNavSectionActive(item.id);
-            return;
+            activeKey = item.id;
+            break;
           }
         }
       }
+    } else {
+      const scrollY = window.scrollY;
+      const contactEl = document.getElementById('contact');
+      const docH = Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight
+      );
+      const maxScroll = docH - window.innerHeight;
+      const isAtBottom = maxScroll > 0 && scrollY >= maxScroll - 60;
+
+      const skillsHackST = findScrollTrigger({ triggerId: 'skills-hackathons-trigger' });
+      const spaceST = findScrollTrigger({ triggerId: 'space-trigger' });
+      const moonST = findScrollTrigger({ triggerId: 'moon3d-trigger' });
+      const rocketST = findScrollTrigger({ triggerId: 'rocket3d-trigger' });
+
+      const isContactInView = contactEl && (contactEl.getBoundingClientRect().top <= window.innerHeight * 0.65);
+
+      if (isAtBottom || (isContactInView && (!moonST || scrollY >= moonST.end - 50))) {
+        activeKey = 'contact';
+      } else if (moonST && scrollY >= moonST.start - 10 && scrollY < moonST.end) {
+        activeKey = 'projects';
+      } else if (spaceST && scrollY >= spaceST.start - 10 && scrollY < (moonST ? moonST.start : spaceST.end)) {
+        activeKey = 'achievements';
+      } else if (skillsHackST && scrollY >= skillsHackST.start && scrollY < skillsHackST.end) {
+        // Seam boundary: Skills cards & cut until 0.54; Hackathons fully composed from 0.54
+        const seamSplit = skillsHackST.start + 0.54 * (skillsHackST.end - skillsHackST.start);
+        if (scrollY < seamSplit) {
+          activeKey = 'skills';
+        } else {
+          activeKey = 'hackathons';
+        }
+      } else if (skillsHackST && rocketST && scrollY >= skillsHackST.end && scrollY < (spaceST ? spaceST.start : rocketST.end)) {
+        // Rocket launch bridge: maintain Hackathons active until space
+        activeKey = 'hackathons';
+      }
     }
 
-    setNavSectionActive(null);
-  }
-
-  // IntersectionObserver for #contact (at least 30% in view)
-  const contactEl = document.getElementById('contact');
-  if (contactEl && typeof IntersectionObserver !== 'undefined') {
-    const contactObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          isContactActive = entry.isIntersecting && entry.intersectionRatio >= 0.3;
-          updateActiveLinks();
-        });
-      },
-      { threshold: [0, 0.3, 0.5, 0.8] }
-    );
-    contactObserver.observe(contactEl);
+    setNavSectionActive(activeKey);
   }
 
   // ── Scroll & Resize Listener ──
@@ -637,16 +636,22 @@ export function initNav(lenisInstance = null) {
   }
 
   window.addEventListener('scroll', onScrollOrResize, { passive: true });
-  window.addEventListener('resize', onScrollOrResize, { passive: true });
+  window.addEventListener('resize', () => {
+    verifyTriggers();
+    onScrollOrResize();
+  }, { passive: true });
 
   if (lenisInstance && typeof lenisInstance.on === 'function') {
     lenisInstance.on('scroll', onScrollOrResize);
   }
 
-  ScrollTrigger.addEventListener('refresh', onScrollOrResize);
+  ScrollTrigger.addEventListener('refresh', () => {
+    verifyTriggers();
+    onScrollOrResize();
+  });
   ScrollTrigger.addEventListener('scrollEnd', onScrollOrResize);
 
-  // Initial update
+  verifyTriggers();
   updateActiveLinks();
 
   // ── Fade In After Loader Dismiss ──
@@ -657,17 +662,18 @@ export function initNav(lenisInstance = null) {
     const obs = new MutationObserver(() => {
       if (loader.classList.contains('hide') || loader.style.display === 'none') {
         header.classList.add('is-visible');
+        verifyTriggers();
         obs.disconnect();
       }
     });
     obs.observe(loader, { attributes: true, attributeFilter: ['class', 'style'] });
     setTimeout(() => {
       header.classList.add('is-visible');
+      verifyTriggers();
       obs.disconnect();
     }, 1200);
   }
 
-  // Check periodically if window.setViewMode becomes available later
   if (typeof window.setViewMode !== 'function') {
     const checkViewMode = setInterval(() => {
       if (typeof window.setViewMode === 'function') {

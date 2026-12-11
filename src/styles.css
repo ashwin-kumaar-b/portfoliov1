@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Michroma&display=swap');
+
 /* ================================================================
    styles.css — Global styles, CSS variables, loader, scenes
    ================================================================ */
@@ -13,8 +15,16 @@
   --c-moon-mid:   #888888;
   --c-moon-dark:  #3A3A3A;
 
+  --nav-height:   56px;
+
   --font-display: 'Orbitron', sans-serif;
   --font-mono:    'Space Mono', monospace;
+}
+
+@media (max-width: 700px) {
+  :root {
+    --nav-height: 48px;
+  }
 }
 
 /* ── Reset ── */
@@ -259,6 +269,34 @@ body { scrollbar-width: none; }
   .scroll-hint   { animation: none; opacity: 0.5; }
   .loader-spinner { animation: none; border-color: var(--c-yellow); }
   .flip-tile-inner { will-change: auto; }
+  .site-nav,
+  .site-nav-link,
+  .site-nav-btn,
+  .site-nav-overlay,
+  .site-nav-line-indicator,
+  .site-nav-line-fill {
+    transition: none !important;
+    animation: none !important;
+  }
+  .skills-watermark:not(.skills-static-heading) {
+    display: none !important;
+  }
+}
+
+.skills-watermark.skills-static-heading {
+  position: static !important;
+  transform: none !important;
+  display: block !important;
+  text-align: center !important;
+  margin: 2.5rem auto 1.5rem auto !important;
+  opacity: 1 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  -webkit-text-stroke: 0 !important;
+  font-size: clamp(2rem, 5vw, 3.5rem) !important;
+  letter-spacing: 0.12em !important;
+  font-family: 'Michroma', 'Arial Black', sans-serif !important;
+  z-index: 10 !important;
 }
 
 /* ================================================================
@@ -821,233 +859,6 @@ body { scrollbar-width: none; }
 }
 
 
-/* ================================================================
-   Scene 4 — City Chase (Perspective Plane & Untilted HUD Overlay)
-   ================================================================ */
-#scene-city {
-  position: relative;
-  z-index: 2;
-  perspective: 1000px;
-}
-
-.city-plane {
-  position: absolute;
-  left: -20%;
-  top: -20%;
-  width: 140%;
-  height: 140%;
-  transform-style: preserve-3d;
-  transform: perspective(1000px) rotateX(50deg) rotateZ(-6deg);
-  transform-origin: 50% 50%;
-  pointer-events: none;
-  will-change: transform;
-}
-
-.city-callouts-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 20;
-}
-
-.city-callout {
-  position: absolute;
-  max-width: 350px;
-  padding: 1.15rem 1.4rem;
-  background: rgba(8, 8, 12, 0.92);
-  border: none;
-  border-radius: 0;
-  pointer-events: none;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  z-index: 10;
-  will-change: transform, opacity;
-  opacity: 0;
-  font-family: var(--font-mono);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8);
-}
-
-/* Corner brackets (not full borders) */
-.city-callout::before,
-.city-callout::after {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-}
-
-.city-callout::before {
-  top: 0;
-  left: 0;
-  border-top: 2px solid var(--accent-color, #05D9E8);
-  border-left: 2px solid var(--accent-color, #05D9E8);
-}
-
-.city-callout::after {
-  bottom: 0;
-  right: 0;
-  border-bottom: 2px solid var(--accent-color, #05D9E8);
-  border-right: 2px solid var(--accent-color, #05D9E8);
-}
-
-.city-callout .hud-corner-tr {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 14px;
-  height: 14px;
-  border-top: 2px solid var(--accent-color, #05D9E8);
-  border-right: 2px solid var(--accent-color, #05D9E8);
-  pointer-events: none;
-}
-
-.city-callout .hud-corner-bl {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 14px;
-  height: 14px;
-  border-bottom: 2px solid var(--accent-color, #05D9E8);
-  border-left: 2px solid var(--accent-color, #05D9E8);
-  pointer-events: none;
-}
-
-.city-callout strong {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 15px;
-  margin-bottom: 0.45rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-color, #05D9E8);
-  font-weight: 700;
-}
-
-.city-callout p {
-  font-family: var(--font-mono);
-  font-size: 14.5px;
-  color: #FFFFFF;
-  line-height: 1.55;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  min-height: 2.8em;
-  white-space: pre-line;
-}
-
-.city-callout .hud-cursor {
-  display: inline-block;
-  color: var(--accent-color, #FFD400);
-  font-weight: 700;
-  animation: cursorBlink 0.6s infinite;
-}
-
-@keyframes cursorBlink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-
-/* 150ms RGB-split glitch flicker on entry */
-@keyframes hudGlitchFlicker {
-  0% {
-    filter: drop-shadow(-3px 0 0 rgba(255, 42, 109, 0.85)) drop-shadow(3px 0 0 rgba(5, 217, 232, 0.85));
-    transform: translate(-2px, 1px);
-    opacity: 0.85;
-  }
-  25% {
-    filter: drop-shadow(3px 0 0 rgba(255, 42, 109, 0.9)) drop-shadow(-3px 0 0 rgba(5, 217, 232, 0.9));
-    transform: translate(2px, -1px);
-  }
-  50% {
-    filter: drop-shadow(-2px 0 0 rgba(255, 212, 0, 0.85)) drop-shadow(2px 0 0 rgba(5, 217, 232, 0.85));
-    transform: translate(1px, 2px);
-  }
-  75% {
-    filter: drop-shadow(2px 0 0 rgba(255, 42, 109, 0.6)) drop-shadow(-2px 0 0 rgba(5, 217, 232, 0.6));
-    transform: translate(-1px, 0);
-  }
-  100% {
-    filter: none;
-    transform: translate(0, 0);
-    opacity: 1;
-  }
-}
-
-.city-callout.hud-glitching {
-  animation: hudGlitchFlicker 0.15s ease-out forwards;
-}
-
-.city-callout-1 {
-  top: 14%;
-  left: 8%;
-  --accent-color: #05D9E8;
-}
-
-.city-callout-2 {
-  bottom: 12%;
-  left: 50%;
-  max-width: 500px;
-  width: 90vw;
-  margin-left: -250px;
-  padding: 1.35rem 1.65rem;
-  --accent-color: #FF2A6D;
-}
-
-.city-callout-2 strong {
-  font-size: 16px;
-  letter-spacing: 0.14em;
-  margin-bottom: 0.65rem;
-}
-
-.city-callout-2 p {
-  font-size: 15px;
-  line-height: 1.75;
-  min-height: 7.2em;
-}
-
-.city-callout-3 {
-  top: 16%;
-  right: 8%;
-  --accent-color: #FFD400;
-}
-
-@media (max-width: 600px) {
-  .city-callout {
-    max-width: 280px;
-    padding: 0.85rem 1rem;
-  }
-
-  .city-callout-1 {
-    top: 10%;
-    left: 4%;
-  }
-
-  .city-callout-2 {
-    bottom: 8%;
-    left: 50%;
-    max-width: 92vw;
-    width: 92vw;
-    margin-left: -46vw;
-    padding: 0.95rem 1.1rem;
-  }
-
-  .city-callout-2 strong {
-    font-size: 14px;
-  }
-
-  .city-callout-2 p {
-    font-size: 13px;
-    line-height: 1.6;
-    min-height: 7.5em;
-  }
-
-  .city-callout-3 {
-    top: 10%;
-    right: 4%;
-  }
-}
 
 
 /* ================================================================
@@ -1108,15 +919,906 @@ body { scrollbar-width: none; }
 }
 
 /* ================================================================
-   Scene 5 — Rocket Launch (3D Scene Container & Portal Stacking)
+   Scene 4 — Skills & Tech Stack (Pure 2D DOM)
    ================================================================ */
-.portal-under {
+#scene-skills {
   position: relative;
-  z-index: 0;
+  height: 100svh;
+  width: 100%;
+  background-color: #0A0A0A;
+  background-image: radial-gradient(rgba(255, 212, 0, 0.12) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+  color: #000000;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: var(--font-mono, monospace);
+  margin: 0;
+  padding: 0;
 }
 
+.skills-black-bg {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  z-index: 1;
+  pointer-events: none;
+  clip-path: inset(50% 0% 50% 0%);
+  will-change: clip-path;
+}
+
+.skills-trail {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  z-index: 2;
+  pointer-events: none;
+  background: #0A0A0A;
+  width: 0;
+  will-change: width, background-color, opacity;
+}
+
+.skills-cube {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  background: #FFD400;
+  box-shadow: 0 0 12px #FFD400;
+  border-radius: 2px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 1;
+  will-change: transform, opacity;
+}
+
+/* Visually hidden heading for screen reader accessibility */
+.skills-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Watermark: centered in 3x2 grid band, clipped by .skills-left and .skills-right */
+.skills-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: 'Michroma', 'Arial Black', sans-serif;
+  font-size: clamp(4rem, 16vw, 18rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.35);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  opacity: 1;
+  will-change: transform, -webkit-text-stroke;
+}
+
+@media (max-width: 700px) {
+  .skills-watermark {
+    -webkit-text-stroke: 1.25px rgba(255, 255, 255, 0.35);
+  }
+}
+
+.skills-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  perspective: 1400px;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.skills-cards-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.skill-card {
+  position: absolute;
+  background: #FFFFFF;
+  border: 2px solid #000000;
+  border-radius: 28px;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.18);
+  box-sizing: border-box;
+  padding: clamp(0.9rem, 2vw, 1.5rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transform-origin: center center;
+  will-change: transform, filter;
+  pointer-events: auto;
+  user-select: none;
+  left: 50%;
+  top: 50%;
+}
+
+.skill-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.skill-card-pill {
+  background: #000000;
+  color: #FFD400;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+
+.skill-card-num {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  color: #888888;
+  flex-shrink: 0;
+}
+
+.skill-card-title {
+  font-family: var(--font-display, 'Orbitron', sans-serif);
+  font-size: clamp(1rem, 1.8vw, 1.35rem);
+  font-weight: 800;
+  color: #000000;
+  margin: 0 0 0 auto;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-card-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.5rem, 1.2vw, 1rem);
+  flex: 1;
+  padding: 0.25rem 0;
+}
+
+.skill-card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.skill-card-item-name {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  color: #333333;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.skill-card-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid #eeeeee;
+  padding-top: 0.35rem;
+}
+
+.skill-usedin-label {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #666666;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.skill-usedin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.skill-usedin-chip {
+  border: 1px solid #000000;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-family: var(--font-mono, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #000000;
+  background: #FAFAFA;
+  white-space: nowrap;
+}
+
+.skill-card-meta-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.6rem;
+  flex: 1;
+  font-family: var(--font-mono, monospace);
+  padding: 0.2rem 0;
+}
+
+.skill-exp-section, .skill-domains-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.skill-meta-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #444444;
+  letter-spacing: 0.06em;
+}
+
+.skill-exp-item {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #111111;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.skill-exp-item::before {
+  content: '▸';
+  color: #000000;
+  font-weight: bold;
+}
+
+.skill-domain-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.skill-meta-domain-chip {
+  border: 1.5px solid #000000;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #000000;
+  background: rgba(255, 212, 0, 0.15);
+}
+
+.skills-chain-link {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform, opacity;
+  left: 50%;
+  top: 50%;
+}
+
+@media (max-width: 700px) {
+  .skill-card {
+    border-radius: 20px;
+  }
+  .is-grid-compact .skill-card-item-name,
+  .is-grid-compact .skill-card-bottom {
+    display: none !important;
+  }
+}
+
+/* ================================================================
+   Scene 4 & 4b — Skills & Hackathons Shared Wrapper & Spine
+   ================================================================ */
+#skills-hackathons {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  perspective: 1400px;
+  perspective-origin: 50% 50%;
+  overflow: visible;
+  background: #0A0A0A;
+}
+
+#skills-hackathons #scene-skills,
+#skills-hackathons #scene-hackathons {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+#skills-hackathons #scene-hackathons {
+  z-index: 1;
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity, transform, clip-path;
+}
+
+#skills-hackathons #scene-skills {
+  z-index: 3;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity, filter;
+  background-color: #0A0A0A !important;
+  background-image: radial-gradient(rgba(255, 212, 0, 0.12) 1.5px, transparent 1.5px) !important;
+  background-size: 22px 22px !important;
+  overflow: hidden !important;
+  pointer-events: none;
+}
+
+/* Skills Dual Stage Layers (.skills-left and .skills-right) */
+.skills-stage-layer {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100%;
+  background: transparent;
+  pointer-events: auto;
+  will-change: transform, opacity, filter;
+  overflow: hidden;
+}
+
+.skills-left {
+  clip-path: inset(0 50vw 0 0);
+  -webkit-clip-path: inset(0 50vw 0 0);
+  background: transparent;
+}
+
+.skills-right {
+  clip-path: inset(0 0 0 50vw);
+  -webkit-clip-path: inset(0 0 0 50vw);
+  background: transparent;
+}
+
+/* White Cut Line & Timeline Spine (z-index 4: above skills, below cube) */
+.white-cut-line {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 100%;
+  background: #FFFFFF;
+  box-shadow: 0 0 14px #FFFFFF;
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: top center;
+  z-index: 4;
+  pointer-events: none;
+  display: none;
+  will-change: transform, width, opacity, box-shadow;
+}
+
+.katana-cube {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  background: #FFD400;
+  box-shadow: 0 0 14px #FFD400;
+  border-radius: 2px;
+  z-index: 5;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  transform: translate(-50%, -50%);
+  display: none;
+  will-change: transform, opacity, top, left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #skills-hackathons {
+    perspective: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #skills-hackathons #scene-skills,
+  #skills-hackathons #scene-hackathons {
+    position: relative !important;
+    height: auto !important;
+    min-height: 100svh;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+    filter: none !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+  .skills-stage-layer {
+    position: relative !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 100svh;
+    clip-path: none !important;
+    -webkit-clip-path: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  .white-cut-line,
+  .katana-trail,
+  .katana-cube {
+    display: none !important;
+  }
+}
+
+/* ================================================================
+   Scene 4b — Hackathons Mission Briefing
+   ================================================================ */
+#scene-hackathons {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  background: #0A0A0A;
+  overflow: hidden;
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  color: #FFFFFF;
+}
+
+/* 5. Film Frame: 6vh black letterbox bars & static grain overlay */
+.hackathons-letterbox-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 6vh;
+  background: #000000;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.hackathons-letterbox-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 6vh;
+  background: #000000;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.hackathons-grain-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  opacity: 0.04;
+  pointer-events: none;
+  z-index: 49;
+}
+
+.hackathons-briefing {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.hackathons-header {
+  position: absolute;
+  top: calc(6vh + 16px);
+  left: 4vw;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.hackathons-tag {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--c-yellow, #FFD400);
+  margin-bottom: 0.35rem;
+}
+
+.hackathons-title {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: clamp(2.4rem, 5.5vw, 4.5rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+  color: #FFFFFF;
+  margin: 0;
+}
+
+/* Centred Vertical Timeline Track (Spine at x = 50% of viewport) */
+.hackathons-track-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hackathons-track-panner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  will-change: transform;
+}
+
+/* Spine running full height of hackathons section at x = 50% */
+.hackathons-track-line {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.18);
+  transform: translateX(-50%);
+  transform-origin: top center;
+  will-change: transform;
+}
+
+.hackathons-also-label {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--c-yellow, #FFD400);
+  opacity: 0.8;
+  background: #0A0A0A;
+  padding: 2px 10px;
+  z-index: 3;
+}
+
+.hackathons-node-row {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  transition: opacity 0.25s ease, filter 0.25s ease;
+  will-change: transform, opacity, filter;
+}
+
+/* Depth states */
+.hackathons-node-row.is-depth-1 {
+  opacity: 0.45;
+  filter: blur(2px);
+}
+
+.hackathons-node-row.is-depth-far {
+  opacity: 0.20;
+  filter: blur(4px);
+}
+
+/* 1px-bordered 14px square on the spine */
+.hackathons-node-square {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--c-yellow, #FFD400);
+  background: #0A0A0A;
+  color: var(--c-yellow, #FFD400);
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: 8px;
+  font-weight: 700;
+  box-sizing: border-box;
+  z-index: 2;
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Active node takes active yellow glow */
+.hackathons-node-square.is-active-node {
+  background: var(--c-yellow, #FFD400);
+  color: #0A0A0A;
+  box-shadow: 0 0 14px #FFD400, 0 0 0 2px #0A0A0A, 0 0 0 4px var(--c-yellow, #FFD400);
+}
+
+/* ── Inactive Compact Labels ── */
+.hackathons-compact-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+  white-space: nowrap;
+  opacity: 1;
+  transition: opacity 180ms ease;
+}
+
+.hackathons-node-row.is-left .hackathons-compact-label {
+  position: absolute;
+  right: calc(50% + 22px);
+  top: 50%;
+  transform: translateY(-50%);
+  align-items: flex-end;
+  text-align: right;
+}
+
+.hackathons-node-row.is-right .hackathons-compact-label {
+  position: absolute;
+  left: calc(50% + 22px);
+  top: 50%;
+  transform: translateY(-50%);
+  align-items: flex-start;
+  text-align: left;
+}
+
+.hackathons-compact-event {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: clamp(0.85rem, 1.15vw, 1.05rem);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.hackathons-compact-meta {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: clamp(0.7rem, 0.9vw, 0.8rem);
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.is-active-row .hackathons-compact-label {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0s 180ms;
+}
+
+/* ── Active Expanded Text Block (Opens in place beside spine) ── */
+.hackathons-active-block {
+  position: absolute;
+  top: 50%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  filter: blur(8px);
+  transform: translateY(-50%);
+  transition: opacity 180ms ease, filter 180ms ease, visibility 0s 180ms;
+  will-change: opacity, filter, transform;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.hackathons-node-row.is-left .hackathons-active-block {
+  right: calc(50% + 28px);
+  left: auto;
+  width: min(44vw, 560px);
+}
+
+.hackathons-node-row.is-right .hackathons-active-block {
+  left: calc(50% + 28px);
+  right: auto;
+  width: min(44vw, 560px);
+}
+
+/* Focus Pull: incoming block resolves from 8px to 0 over 320ms */
+.is-active-row .hackathons-active-block {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  filter: blur(0px);
+  transform: translateY(-50%);
+  transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1), filter 320ms cubic-bezier(0.16, 1, 0.3, 1), transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 1. Result word: clamp(3.5rem, 9vw, 8rem), white, letter-spacing -0.02em */
+.hackathons-result-word {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: clamp(3.5rem, 9vw, 8rem);
+  font-weight: 900;
+  line-height: 0.95;
+  color: #FFFFFF;
+  letter-spacing: -0.02em;
+  margin: 0;
+  filter: blur(12px);
+  opacity: 0;
+  transition: filter 180ms ease, opacity 180ms ease;
+  will-change: filter, opacity;
+}
+
+/* Letters reveal from blur 12px to 0 over the first 240ms of active slot */
+.is-active-row .hackathons-result-word {
+  filter: blur(0px);
+  opacity: 1;
+  transition: filter 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease;
+}
+
+/* 2. 1px rule in rgba(255,255,255,0.12) directly above event name */
+.hackathons-active-rule {
+  width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0.8rem 0 0.9rem 0;
+}
+
+/* 3. Event name: clamp(1.2rem, 2vw, 1.6rem), uppercase, letter-spacing 0.2em, yellow */
+.hackathons-active-event {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: clamp(1.2rem, 2vw, 1.6rem);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--c-yellow, #FFD400);
+  margin-bottom: 0.35rem;
+}
+
+/* 4. Host and track: 12px monospace, rgba(255,255,255,0.55) */
+.hackathons-active-meta {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-bottom: 0.85rem;
+  letter-spacing: 0.05em;
+}
+
+/* 5. Summary: clamp(1rem, 1.3vw, 1.2rem), line-height 1.6, max-width 46ch, rgba(255,255,255,0.85) */
+.hackathons-active-summary {
+  font-family: var(--font-body, system-ui, sans-serif);
+  font-size: clamp(1rem, 1.3vw, 1.2rem);
+  line-height: 1.6;
+  max-width: 46ch;
+  color: rgba(255, 255, 255, 0.85);
+  margin: 0 0 0.95rem 0;
+}
+
+/* 6. Tags as plain text separated by " / ", yellow at 70%. No chips. */
+.hackathons-active-tags {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: 0.82rem;
+  color: rgba(255, 212, 0, 0.7);
+  letter-spacing: 0.04em;
+  margin-bottom: 0.85rem;
+}
+
+/* 7. View link (underlined, 12px monospace) only when link is non-empty, as a real <a> */
+.hackathons-active-link-wrap {
+  margin-top: 0.4rem;
+}
+
+.hackathons-active-view-link {
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: 12px;
+  color: #FFFFFF;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.hackathons-active-view-link:hover {
+  color: var(--c-yellow, #FFD400);
+}
+
+/* ── 6. Mobile (< 700px): Spine at 12vw, active block on right side ── */
+@media (max-width: 700px) {
+  .hackathons-header {
+    top: calc(6vh + 10px);
+    left: 4vw;
+  }
+  .hackathons-title {
+    font-size: clamp(1.6rem, 6.5vw, 2.2rem);
+  }
+  .hackathons-track-wrap {
+    left: 0;
+    width: 100%;
+  }
+  .hackathons-track-line {
+    left: 12vw;
+    transform: translateX(-50%);
+  }
+  .hackathons-also-label {
+    left: calc(12vw + 16px);
+    transform: translateY(-50%);
+    font-size: 0.65rem;
+  }
+  .hackathons-node-square {
+    left: 12vw;
+    transform: translate(-50%, -50%);
+  }
+  .hackathons-node-row.is-left .hackathons-compact-label,
+  .hackathons-node-row.is-right .hackathons-compact-label {
+    left: calc(12vw + 20px);
+    right: auto;
+    text-align: left;
+    align-items: flex-start;
+  }
+  .hackathons-compact-event {
+    font-size: 0.75rem;
+    max-width: 68vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hackathons-compact-meta {
+    font-size: 0.65rem;
+  }
+  .hackathons-node-row.is-left .hackathons-active-block,
+  .hackathons-node-row.is-right .hackathons-active-block {
+    left: calc(12vw + 24px);
+    right: 4vw;
+    width: auto;
+    max-width: calc(84vw - 24px);
+    text-align: left;
+    align-items: flex-start;
+  }
+  .hackathons-result-word {
+    font-size: clamp(2.5rem, 13vw, 4rem);
+  }
+  .hackathons-active-event {
+    font-size: clamp(1rem, 3.8vw, 1.3rem);
+    letter-spacing: 0.12em;
+  }
+  .hackathons-active-meta {
+    font-size: 11px;
+  }
+  .hackathons-active-summary {
+    font-size: clamp(0.85rem, 2.8vw, 0.95rem);
+    line-height: 1.5;
+  }
+  .hackathons-active-tags {
+    font-size: 0.75rem;
+  }
+}
+
+/* ================================================================
+   Scene 5 — Rocket Launch (3D Scene Container)
+   ================================================================ */
 #scene-rocket {
   --horizon: 58%;
+  background: #000000;
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.rocket-sky-gradient-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   background: linear-gradient(
     to bottom,
     #050507 0%,
@@ -1125,6 +1827,96 @@ body { scrollbar-width: none; }
     #ff2a6d55 var(--horizon),
     transparent calc(var(--horizon) + 0.5%)
   );
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.rocket-black-fade-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 1;
+  display: block;
+  will-change: opacity;
+}
+
+/* ================================================================
+   Transit Cube (Between Hackathons and Rocket)
+   ================================================================ */
+.transit-cube {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  background: #FFD400;
+  box-shadow: 0 0 14px #FFD400;
+  border-radius: 2px;
+  z-index: 9000;
+  pointer-events: none;
+  left: 50vw;
+  transform: translate(-50%, -50%);
+  display: none;
+  opacity: 0;
+  will-change: transform, top, opacity;
+}
+
+.transit-trail {
+  position: fixed;
+  width: 2px;
+  height: 120px;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+  z-index: 8999;
+  pointer-events: none;
+  left: 50vw;
+  transform: translateX(-50%);
+  display: none;
+  opacity: 0;
+  will-change: height, top, opacity;
+}
+
+.transit-flash-ring {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  border: 2px solid #FFFFFF;
+  border-radius: 50%;
+  box-shadow: 0 0 16px #FFFFFF;
+  pointer-events: none;
+  z-index: 9001;
+  transform: translate(-50%, -50%);
+  display: none;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transit-cube,
+  .transit-trail,
+  .transit-flash-ring {
+    display: none !important;
+  }
+}
+
+.rocket-countdown-numeral {
+  position: absolute;
+  left: 50%;
+  top: 22vh;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-mono, 'Space Mono', monospace);
+  font-size: clamp(6rem, 18vw, 14rem);
+  font-weight: 900;
+  color: #FFD400;
+  text-shadow: 0 0 35px rgba(255, 212, 0, 0.65);
+  pointer-events: none;
+  z-index: 25;
+  display: none !important;
+  will-change: transform, opacity;
+  line-height: 1;
 }
 
 
@@ -1442,7 +2234,7 @@ body { scrollbar-width: none; }
   box-shadow: 0 0 8px rgba(255, 212, 0, 0.8);
 }
 
-/* Corner brackets HUD style (matching city callouts) */
+/* Corner brackets HUD style */
 .moon-card::before,
 .moon-card::after {
   content: '';
@@ -1620,9 +2412,9 @@ body { scrollbar-width: none; }
   left: 0;
   right: 0;
   z-index: 9500;
-  height: 56px;
+  height: var(--nav-height, 56px);
   padding-top: env(safe-area-inset-top);
-  background: rgba(8, 8, 10, 0.55);
+  background: rgba(8, 8, 10, 0.88);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -1646,7 +2438,7 @@ body { scrollbar-width: none; }
 
 @media (max-width: 700px) {
   .site-nav {
-    height: 48px;
+    height: var(--nav-height, 48px);
     font-size: 12px;
   }
 }
@@ -1723,7 +2515,7 @@ body { scrollbar-width: none; }
 
 .site-nav-link {
   position: relative;
-  color: rgba(255, 255, 255, 0.7);
+  color: #ffffff;
   text-decoration: none !important;
   font-size: clamp(11.5px, 0.95vw, 13px);
   letter-spacing: 0.1em;
@@ -1752,6 +2544,39 @@ body { scrollbar-width: none; }
 .site-nav-overlay-link[aria-current="true"],
 .site-nav-overlay-link.is-active {
   color: var(--c-yellow, #FFD400);
+  border-bottom: 1px solid var(--c-yellow, #FFD400);
+  padding-bottom: 2px;
+}
+
+/* Non-pinned sections: scroll-margin-top equal to nav height plus 12px */
+#contact,
+.classic-section,
+.classic-hero,
+#static-content section {
+  scroll-margin-top: calc(var(--nav-height, 56px) + 12px);
+}
+
+/* Pinned scenes scroll-margin-top equal to nav height */
+.scene,
+.skills-hackathons-wrapper {
+  scroll-margin-top: var(--nav-height, 56px);
+}
+
+/* Headline clearance: first composed element of each pinned scene starts below nav */
+#scene-intro .intro-content {
+  padding-top: var(--nav-height, 56px);
+}
+
+#scene-hackathons .hackathons-container {
+  padding-top: var(--nav-height, 56px);
+}
+
+#scene-space .space-cards-container {
+  padding-top: var(--nav-height, 56px);
+}
+
+#scene-moon .moon-cards-container {
+  padding-top: var(--nav-height, 56px);
 }
 
 /* Synced Nav Line Track directly beneath the spread links */

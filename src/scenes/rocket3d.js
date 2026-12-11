@@ -14,9 +14,10 @@
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { CONFIG } from '../config.js';
+import { CONFIG, preLaunchVh, rocketLaunchVh, rocketTotalLen } from '../config.js';
 import { createStars } from '../stars.js';
 import { ROCKET_VIEW, ROCKET_SKY } from '../seams.js';
+import { createBeat } from '../beats.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -153,7 +154,12 @@ export function createRocket() {
   windowGroup.add(glassMesh);
 
   const cubeGeo = new THREE.BoxGeometry(0.35, 0.35, 0.35);
-  const cubeMat = new THREE.MeshBasicMaterial({ color: 0xFFD400 });
+  const cubeMat = new THREE.MeshStandardMaterial({
+    color: 0xFFD400,
+    emissive: 0xFFD400,
+    emissiveIntensity: 0.0,
+    roughness: 0.3,
+  });
   const cubeMesh = new THREE.Mesh(cubeGeo, cubeMat);
   cubeMesh.position.set(0, 0, 0.18);
   windowGroup.add(cubeMesh);
@@ -298,28 +304,42 @@ export function createPad() {
   return padGroup;
 }
 
-export function initRocket3D() {
+// Module-level cache for rocket window screen position (used by transit cube)
+let currentRocketWindowPosScreen = {
+  x: typeof window !== 'undefined' ? window.innerWidth * 0.5 : 500,
+  y: typeof window !== 'undefined' ? window.innerHeight * 0.4 : 400,
+};
+
+export function getRocketWindowPosScreen() {
+  return { ...currentRocketWindowPosScreen };
+}
+
+export function initRocket3D(options = {}) {
   const section = document.getElementById('scene-rocket');
   if (!section) return;
 
   // Kill existing trigger if re-initialized
   ScrollTrigger.getById('rocket3d-trigger')?.kill();
 
-  // Reset section and apply gradient background
+  // Reset section and set black start (#000000 at c = 0)
   section.innerHTML = '';
   section.style.setProperty('--horizon', ROCKET_SKY.defaultHorizon || '58%');
-  section.style.background = ROCKET_SKY.gradient;
+  section.style.background = '#000000';
   section.style.position = 'relative';
   section.style.overflow = 'hidden';
 
-  // Configure portal-under container margin-top if present
-  const irisLen = CONFIG.scrollLengths?.irisLen ?? 80;
-  const portalParent = section.closest('.portal-under') || (section.parentElement?.classList?.contains('portal-under') ? section.parentElement : null);
-  if (portalParent) {
-    portalParent.style.position = 'relative';
-    portalParent.style.zIndex = '0';
-    portalParent.style.marginTop = `calc(-100vh - ${irisLen} * 1vh)`;
-  }
+  // ── Sky Gradient Layer (Behind canvas at z-index 0, fades in over pLaunch 0 to 0.1) ──
+  const skyGradientLayer = document.createElement('div');
+  skyGradientLayer.className = 'rocket-sky-gradient-layer';
+  skyGradientLayer.style.position = 'absolute';
+  skyGradientLayer.style.inset = '0';
+  skyGradientLayer.style.width = '100%';
+  skyGradientLayer.style.height = '100%';
+  skyGradientLayer.style.background = ROCKET_SKY.gradient;
+  skyGradientLayer.style.opacity = '0';
+  skyGradientLayer.style.pointerEvents = 'none';
+  skyGradientLayer.style.zIndex = '0';
+  section.appendChild(skyGradientLayer);
 
   // Fixed full-screen sky-to-black div: layered above CSS gradient background, below canvas
   const skyBlackOverlay = document.createElement('div');
@@ -334,6 +354,20 @@ export function initRocket3D() {
   skyBlackOverlay.style.display = 'none';
   section.appendChild(skyBlackOverlay);
 
+  // Full-screen black fade overlay: hides pad & rocket during black start, fades in over c 0.20 to 0.26
+  const blackStartOverlay = document.createElement('div');
+  blackStartOverlay.className = 'rocket-black-fade-overlay';
+  blackStartOverlay.style.position = 'absolute';
+  blackStartOverlay.style.inset = '0';
+  blackStartOverlay.style.width = '100%';
+  blackStartOverlay.style.height = '100%';
+  blackStartOverlay.style.backgroundColor = '#000000';
+  blackStartOverlay.style.pointerEvents = 'none';
+  blackStartOverlay.style.zIndex = '1';
+  blackStartOverlay.style.opacity = '1';
+  blackStartOverlay.style.display = 'block';
+  section.appendChild(blackStartOverlay);
+
   // Full-screen white flash overlay (fades in and out during ignition)
   const flashOverlay = document.createElement('div');
   flashOverlay.style.position = 'absolute';
@@ -346,6 +380,25 @@ export function initRocket3D() {
   flashOverlay.style.zIndex = '30';
   flashOverlay.style.display = 'none';
   section.appendChild(flashOverlay);
+
+  // ── Arrival Ring Flash (at 8vh impact) ──
+  const arrivalRingEl = document.createElement('div');
+  arrivalRingEl.className = 'rocket-arrival-ring';
+  arrivalRingEl.style.position = 'absolute';
+  arrivalRingEl.style.width = '24px';
+  arrivalRingEl.style.height = '24px';
+  arrivalRingEl.style.border = '2.5px solid #ffffff';
+  arrivalRingEl.style.borderRadius = '50%';
+  arrivalRingEl.style.boxShadow = '0 0 16px rgba(255, 255, 255, 0.9)';
+  arrivalRingEl.style.transform = 'translate(-50%, -50%) scale(1)';
+  arrivalRingEl.style.pointerEvents = 'none';
+  arrivalRingEl.style.zIndex = '25';
+  arrivalRingEl.style.opacity = '0';
+  arrivalRingEl.style.display = 'none';
+  section.appendChild(arrivalRingEl);
+
+  let devLogged30vh = false;
+
 
   const width = window.innerWidth;
   const height = window.innerHeight;
@@ -439,10 +492,7 @@ export function initRocket3D() {
   shockwaveMesh.visible = false;
   scene.add(shockwaveMesh);
 
-  // Exhaust Particles: pool of 150 particles (THREE.Points, small round sprites, orange-white)
-  const PARTICLE_COUNT = 150;
-  const PARTICLE_LIFETIME = 0.12;
-
+  // Helper: seeded PRNG
   function seededRandom(seed) {
     let s = seed;
     return function() {
@@ -451,15 +501,187 @@ export function initRocket3D() {
     };
   }
 
-  function getRocketRiseY(p) {
-    if (p < 0.30) return 0;
-    return ROCKET_RISE_HEIGHT * Math.pow((p - 0.30) / 0.70, 2.2);
+  // Rocket vertical rise height function (begins at launch zero, pLaunch = 0)
+  function getRocketRiseY(pLaunch) {
+    if (pLaunch <= 0) return 0;
+    return ROCKET_RISE_HEIGHT * Math.pow(pLaunch, 2.2);
   }
+
+  // ── 6. GROUND BANK SMOKE (pre-launch 8vh to 58vh): 200 puffs, 3 vents & dust bed ──
+  function createSmokeTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const cx = 64;
+    const cy = 64;
+
+    // Draw procedural cloud texture with noisy, billowy edges
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 60);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.85)');
+    grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.35)');
+    grad.addColorStop(0.85, 'rgba(255, 255, 255, 0.08)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    // Overlay soft noise lobes for organic cloud edge
+    const lobes = 10;
+    const lobeRng = seededRandom(777);
+    for (let i = 0; i < lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2;
+      const r = 24 + 14 * lobeRng();
+      const lx = cx + Math.cos(a) * r;
+      const ly = cy + Math.sin(a) * r;
+      const subGrad = ctx.createRadialGradient(lx, ly, 0, lx, ly, 28);
+      subGrad.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+      subGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.12)');
+      subGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = subGrad;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  const SMOKE_COUNT = 200;
+  const smokePositions = new Float32Array(SMOKE_COUNT * 3);
+  const smokeColors = new Float32Array(SMOKE_COUNT * 3);
+  for (let i = 0; i < SMOKE_COUNT; i++) {
+    smokePositions[i * 3 + 1] = -9999;
+  }
+  const smokeGeo = new THREE.BufferGeometry();
+  smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePositions, 3));
+  smokeGeo.setAttribute('color', new THREE.BufferAttribute(smokeColors, 3));
+
+  const smokeTexture = createSmokeTexture();
+  const smokeMat = new THREE.PointsMaterial({
+    color: 0xffffff,
+    map: smokeTexture,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    depthTest: false,
+    sizeAttenuation: true,
+    size: 4.5,
+    fog: false,
+    blending: THREE.NormalBlending,
+  });
+  const smokePoints = new THREE.Points(smokeGeo, smokeMat);
+  scene.add(smokePoints);
+
+  // Ground Anchor: compute pad's surface height at the launch point (padTopY = 0.8)
+  const padSurfaceY = padGroup.position.y; // 0.8
+
+  // Three vents on a radius-4 circle, sitting at the pad surface height
+  const ventAngles = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+  const vents = ventAngles.map((a) => ({
+    x: Math.cos(a) * 4.0,
+    z: Math.sin(a) * 4.0,
+    y: padSurfaceY,
+  }));
+
+  const smokeRng = seededRandom(1969);
+  const smokeData = [];
+  for (let i = 0; i < SMOKE_COUNT; i++) {
+    // Births spread evenly across 8 to 58vh (span 50vh)
+    const birthVh = 8.0 + (i / SMOKE_COUNT) * (58.0 - 8.0);
+    const lifetimeVh = 14.0;
+
+    let spawnX = 0;
+    let spawnZ = 0;
+    const isVent = i < 120; // 120 puffs from 3 vents, 80 puffs from dust bed within radius 9
+    if (isVent) {
+      const v = vents[i % 3];
+      spawnX = v.x + (smokeRng() - 0.5) * 0.8;
+      spawnZ = v.z + (smokeRng() - 0.5) * 0.8;
+    } else {
+      const rBed = Math.sqrt(smokeRng()) * 9.0; // dust bed within radius 9
+      const aBed = smokeRng() * Math.PI * 2;
+      spawnX = Math.cos(aBed) * rBed;
+      spawnZ = Math.sin(aBed) * rBed;
+    }
+
+    const baseSize = 3.6 + smokeRng() * 2.2;
+    const peakAlpha = isVent ? (0.65 + smokeRng() * 0.25) : (0.45 + smokeRng() * 0.30);
+    const verticalRate = 0.8 + smokeRng() * 1.3; // vertical rise within clamp
+    const spreadSpeed = 0.5 + smokeRng() * 0.4;
+    const phase = smokeRng() * Math.PI * 2;
+
+    smokeData.push({
+      birthVh,
+      lifetimeVh,
+      spawnX,
+      spawnZ,
+      baseSize,
+      peakAlpha,
+      verticalRate,
+      spreadSpeed,
+      phase,
+    });
+  }
+
+  // Helper: smoothstep for dissolving and curves
+  function smoothstep(min, max, x) {
+    const t = Math.max(0, Math.min(1, (x - min) / (max - min)));
+    return t * t * (3 - 2 * t);
+  }
+
+  // ── 6b. HOT CORE: 20 small additive sprites at engine base (pLaunch 0 to 0.25) ──
+  const HOT_CORE_COUNT = 20;
+  const hotCoreGroup = new THREE.Group();
+  hotCoreGroup.name = 'hotCore';
+  hotCoreGroup.visible = false;
+  scene.add(hotCoreGroup);
+
+  const coreRng = seededRandom(2027);
+  const hotCoreData = [];
+  const hotCoreSprites = [];
+
+  for (let i = 0; i < HOT_CORE_COUNT; i++) {
+    const r = coreRng() * 1.1; // tight cluster within 1.1 units of engine base
+    const theta = coreRng() * Math.PI * 2;
+    const offsetX = Math.cos(theta) * r;
+    const offsetZ = Math.sin(theta) * r;
+    const offsetY = -0.15 - coreRng() * 0.85; // directly under the nozzle
+    const baseSize = 2.0 + coreRng() * 2.0; // size 2 to 4
+    const phase = coreRng() * Math.PI * 2;
+
+    const coreMat = new THREE.SpriteMaterial({
+      map: smokeTexture,
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+    });
+    const coreSprite = new THREE.Sprite(coreMat);
+    coreSprite.scale.set(baseSize, baseSize, 1.0);
+    hotCoreGroup.add(coreSprite);
+
+    hotCoreSprites.push(coreSprite);
+    hotCoreData.push({
+      offsetX,
+      offsetZ,
+      offsetY,
+      baseSize,
+      phase,
+    });
+  }
+
+  // Exhaust Particles: pool of 150 particles (THREE.Points, small round sprites, orange-white)
+  const PARTICLE_COUNT = 150;
+  const PARTICLE_LIFETIME = 0.12;
 
   const rng = seededRandom(2026);
   const particlesData = [];
   for (let i = 0; i < PARTICLE_COUNT; i++) {
-    const birth = 0.20 + rng() * 0.60; // Fixed birth progress in [0.20, 0.80]
+    const birth = 0.02 + rng() * 0.65; // Birth progress in pLaunch [0.02, 0.67]
     const angle = rng() * Math.PI * 2;
     const spread = 0.4 + rng() * 1.4;
     const driftX = Math.cos(angle) * spread;
@@ -594,139 +816,486 @@ export function initRocket3D() {
   const camDir = new THREE.Vector3();
   const horizonPoint = new THREE.Vector3();
 
+  // ── Window Screen Projection helper for Cube Smash ──
+  const windowPosScreen = { x: width * 0.5, y: height * 0.4 };
+
+  function recomputeWindowScreenPos() {
+    if (!rocketGroup?.userData?.windowCube) return;
+
+    const tempRocketPos = rocketGroup.position.clone();
+    const tempRocketRot = rocketGroup.rotation.clone();
+    const tempCamPos = camera.position.clone();
+    const tempCamFov = camera.fov;
+
+    rocketGroup.position.set(0, 0.6, 0);
+    rocketGroup.rotation.set(0, THREE.MathUtils.degToRad(30), 0);
+    rocketGroup.updateMatrixWorld(true);
+
+    const initialDist = ROCKET_VIEW.distance + 6;
+    camera.position.set(0, padTopY + CAMERA_HEIGHT_ABOVE_PAD, initialDist);
+    camera.fov = 50;
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, ROCKET_MIDPOINT_Y, 0);
+    camera.updateMatrixWorld(true);
+
+    const worldPos = new THREE.Vector3();
+    rocketGroup.userData.windowCube.getWorldPosition(worldPos);
+    worldPos.project(camera);
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    windowPosScreen.x = (worldPos.x * 0.5 + 0.5) * w;
+    windowPosScreen.y = (-(worldPos.y * 0.5) + 0.5) * h;
+    currentRocketWindowPosScreen = { ...windowPosScreen };
+
+    camera.position.copy(tempCamPos);
+    camera.fov = tempCamFov;
+    camera.updateProjectionMatrix();
+    rocketGroup.position.copy(tempRocketPos);
+    rocketGroup.rotation.copy(tempRocketRot);
+  }
+
+  recomputeWindowScreenPos();
+  section.userData = rocketGroup.userData;
+  section.getWindowPosScreen = () => ({ ...windowPosScreen });
+
+  let smokeDebugLogged = false;
+
+  // ── Real-Time Beats for Rocket Ignition Flash & Pad Fade-In ──
+  // 1. Flash beat, fires at ignition (pLaunch > 0): full-screen white overlay fades to 0.9 and back to 0 over 0.5s
+  const flashBeat = createBeat({
+    build(tl) {
+      tl.fromTo(flashOverlay,
+        { opacity: 0, display: 'block' },
+        { opacity: 0.9, duration: 0.15, ease: 'power2.out' },
+        0
+      );
+      tl.to(flashOverlay, {
+        opacity: 0,
+        duration: 0.35,
+        ease: 'power2.in',
+        onComplete: () => { flashOverlay.style.display = 'none'; },
+        onReverseComplete: () => { flashOverlay.style.display = 'none'; },
+      }, 0.15);
+    },
+  });
+
+  // 2. Pad fade-in beat, on when pLaunch >= 0: the pad fades from 0 to 1 over 0.6s
+  const padState = { opacity: 0 };
+  const padBeat = createBeat({
+    build(tl) {
+      tl.fromTo(padState,
+        { opacity: 0 },
+        { opacity: 1.0, duration: 0.6, ease: 'power1.out' },
+        0
+      );
+    },
+  });
+
   // ── 8. Render Function (Launch Sequence derived purely from progress p) ──
   function renderScene(p = 0) {
-    // 1. Rocket Shake & Vertical Rise
-    let shakeAmp = 0;
-    if (p <= 0.15) {
-      // Idle: shake amplitude ramps from 0 to full across p = 0 to 0.15
-      shakeAmp = ROCKET_MAX_SHAKE_AMP * (p / 0.15);
-    } else if (p < 0.30) {
-      // Ignition: full shake
-      shakeAmp = ROCKET_MAX_SHAKE_AMP;
-    } else if (p < 0.88) {
-      // Liftoff & Atmospheric climb: shake continues at reduced amplitude
-      shakeAmp = ROCKET_MAX_SHAKE_AMP * 0.4;
+    // 1. Progress remapping:
+    // preLaunchVh = 60, rocketLaunchVh = 300, total = 360
+    // progress in vh = p * total
+    // pLaunch = clamp((pVh - preLaunchVh) / rocketLaunchVh, 0, 1)
+    const total = preLaunchVh + rocketLaunchVh; // 360
+    const pVh = p * total;
+    const pLaunch = clamp((pVh - preLaunchVh) / rocketLaunchVh, 0, 1);
+
+    const isReduced = options.reducedMotion || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // ── 1. BLACK BACKGROUND & FADE (0 to 16vh) ──
+    // Timeline: Black: 0 to 8vh. Transit cube hits at 8vh. Rocket & pad fade in: 8 to 16vh.
+    let blackFade = 0;
+    if (isReduced) {
+      blackFade = 0;
+    } else if (pVh < 8) {
+      blackFade = 1.0;
+    } else if (pVh <= 16) {
+      blackFade = 1.0 - (pVh - 8) / 8.0;
     } else {
-      // MECO (Main Engine Cutoff) in orbit: zero vibration in weightless vacuum
-      shakeAmp = 0;
+      blackFade = 0;
+    }
+    blackStartOverlay.style.opacity = blackFade.toFixed(3);
+    blackStartOverlay.style.display = blackFade > 0.001 ? 'block' : 'none';
+
+    // ── 2. SKY GRADIENT: Fades in over 16 to 40vh ──
+    // Screen stays black until cube's arrival (0 to 8vh), rocket/pad fade in (8 to 16vh),
+    // sky horizon fades in over 16 to 40vh
+    let skyFade = 0;
+    if (isReduced) {
+      skyFade = 1.0;
+    } else if (pVh < 16) {
+      skyFade = 0;
+    } else if (pVh <= 40) {
+      skyFade = (pVh - 16) / (40 - 16);
+    } else {
+      skyFade = 1.0;
+    }
+    skyGradientLayer.style.opacity = skyFade.toFixed(3);
+    skyGradientLayer.style.display = skyFade > 0.001 ? 'block' : 'none';
+
+    // ── 3. WINDOW CUBE & ARRIVAL FLASH (8vh) ──
+    // At 8vh, transit cube impact flash lights rocket's window (windowCube.material.emissiveIntensity = 1.5)
+    // and flashes a white ring at its screen position
+    const windowCube = rocketGroup?.userData?.windowCube;
+    if (windowCube) {
+      windowCube.visible = isReduced ? true : (pVh >= 8 && pLaunch < 1.0);
+      if (windowCube.material) {
+        if (isReduced) {
+          windowCube.material.emissiveIntensity = 1.0;
+        } else if (pVh < 8) {
+          windowCube.material.emissiveIntensity = 0;
+        } else if (pVh <= 16) {
+          const tDecay = (pVh - 8) / (16 - 8);
+          windowCube.material.emissiveIntensity = 1.5 - 0.5 * tDecay;
+        } else {
+          windowCube.material.emissiveIntensity = 1.0;
+        }
+      }
+      windowCube.position.set(0, 0, 0.18);
     }
 
-    const shakeX = Math.sin(p * 400) * shakeAmp;
-    const shakeZ = Math.cos(p * 400) * shakeAmp;
-    let riseY = getRocketRiseY(p);
-    if (p > 0.88) {
-      const pTail = (p - 0.88) / 0.12;
+    recomputeWindowScreenPos();
+    if (!isReduced && pVh >= 8 && pVh <= 12) {
+      const tRing = (pVh - 8) / 4.0;
+      const ringScale = 1.0 + 2.5 * tRing;
+      const ringOpacity = 1.0 - tRing;
+      arrivalRingEl.style.display = 'block';
+      arrivalRingEl.style.left = `${windowPosScreen.x}px`;
+      arrivalRingEl.style.top = `${windowPosScreen.y}px`;
+      arrivalRingEl.style.transform = `translate(-50%, -50%) scale(${ringScale.toFixed(3)})`;
+      arrivalRingEl.style.opacity = ringOpacity.toFixed(3);
+    } else {
+      arrivalRingEl.style.display = 'none';
+      arrivalRingEl.style.opacity = '0';
+    }
+
+    // ── 4. ROCKET RISE & SHAKE (using pLaunch) ──
+    let shakeAmp = 0;
+    if (pLaunch > 0) {
+      if (pLaunch < 0.15) {
+        shakeAmp = ROCKET_MAX_SHAKE_AMP;
+      } else if (pLaunch < 0.88) {
+        shakeAmp = ROCKET_MAX_SHAKE_AMP * 0.4;
+      } else {
+        shakeAmp = 0;
+      }
+    }
+    const shakeX = pLaunch > 0 ? Math.sin(pLaunch * 400) * shakeAmp : 0;
+    const shakeZ = pLaunch > 0 ? Math.cos(pLaunch * 400) * shakeAmp : 0;
+    let riseY = getRocketRiseY(pLaunch);
+    if (pLaunch > 0.88) {
+      const pTail = (pLaunch - 0.88) / 0.12;
       riseY += 60.0 * (pTail * pTail);
     }
 
     rocketGroup.position.set(shakeX, 0.6 + riseY, shakeZ);
-    rocketGroup.visible = p < 1.0;
+    // Rocket visible from 16vh onward in launch position (fading in 8 to 16vh)
+    rocketGroup.visible = isReduced ? true : (pVh >= 8 && pLaunch < 1.0);
 
-    // Rocket Gravity Turn (Orbital Pitch Angle):
-    // Up to p = 0.35: vertical climb
-    // From p = 0.35 to 0.85: tilts gracefully down-range into orbital trajectory
-    // From p = 0.85 to 1.00: settles into orbital insertion coasting attitude
+    const rocketFade = isReduced ? 1.0 : (pVh < 8 ? 0 : clamp((pVh - 8) / (16 - 8), 0, 1));
+    rocketGroup.userData.materials?.forEach((m) => {
+      m.transparent = rocketFade < 1.0;
+      m.opacity = rocketFade;
+    });
+
+    // ── 5. GROUND BANK SMOKE: Unified Part A Cloud through pre-launch and launch ──
+    const isSmokeActive = !isReduced && pVh >= 8 && pLaunch < 0.80;
+    smokePoints.visible = isSmokeActive;
+
+    if (isSmokeActive) {
+      // Puffs grow from 0.3 to 1.0 of full size over first 20vh (8 to 28vh)
+      const bankGrowth = pLaunch <= 0 ? (0.3 + 0.7 * clamp((pVh - 8.0) / 20.0, 0, 1)) : 1.0;
+      // Spread factor: bank widens from 18.2 units across at start to about 34 units across at pLaunch 0.45
+      const spreadT = clamp(pLaunch / 0.45, 0, 1);
+      const spreadFactor = 1.0 + (34.0 / 18.200 - 1.0) * spreadT;
+      smokeMat.size = 5.0 * bankGrowth * (1.0 + 0.35 * spreadT);
+
+      // Intensity goes from pre-launch level (0.6) to 1 over pLaunch 0 to 0.1 with no cut
+      const bankIntensity = pLaunch <= 0 ? 0.6 : (0.6 + 0.4 * clamp(pLaunch / 0.10, 0, 1));
+
+      // Flame intensity for flame lighting on smoke bank
+      let flameIntensity = clamp(pLaunch / 0.10, 0, 1);
+      if (pLaunch >= 0.88) {
+        flameIntensity *= Math.max(0, 1.0 - (pLaunch - 0.88) / 0.12);
+      }
+
+      // Dissolve: puffs fade with opacity multiplied by (1 - smoothstep(0.45, 0.80, pLaunch))
+      let dissolveFactor = 1.0;
+      if (pLaunch >= 0.80) {
+        dissolveFactor = 0.0;
+      } else if (pLaunch > 0.45) {
+        dissolveFactor = 1.0 - smoothstep(0.45, 0.80, pLaunch);
+      }
+
+      // Climb: for pLaunch 0 to 0.2, bank stays anchored to pad. From 0.2, rises with exhaust at half rocket's speed
+      const riseY02 = getRocketRiseY(0.2);
+      const exhaustRise = pLaunch <= 0.2 ? 0 : (riseY - riseY02) * 0.5;
+
+      const sPos = smokeGeo.attributes.position.array;
+      const sCol = smokeGeo.attributes.color.array;
+
+      for (let i = 0; i < SMOKE_COUNT; i++) {
+        const sd = smokeData[i];
+
+        let isAlive = false;
+        let ageVh = 0;
+        let tAge = 0;
+
+        if (pLaunch <= 0) {
+          ageVh = pVh - sd.birthVh;
+          if (ageVh >= 0 && ageVh <= sd.lifetimeVh) {
+            isAlive = true;
+            tAge = ageVh / sd.lifetimeVh;
+          }
+        } else {
+          // Launch phase: existing cloud from pre-launch continues into launch
+          if (sd.birthVh >= (58.0 - sd.lifetimeVh)) {
+            isAlive = dissolveFactor > 0.001;
+            ageVh = 58.0 - sd.birthVh;
+            tAge = ageVh / sd.lifetimeVh;
+          }
+        }
+
+        if (isAlive) {
+          // Sideways spread with x speed proportional to distance from center
+          const rCenter = Math.hypot(sd.spawnX, sd.spawnZ);
+          const xSpeed = (0.2 + 0.15 * rCenter) * sd.spreadSpeed * 0.08;
+          const sideDirX = rCenter > 0.001 ? (sd.spawnX / rCenter) : 1;
+          const sideDirZ = rCenter > 0.001 ? (sd.spawnZ / rCenter) : 0;
+          const baseX = sd.spawnX + sideDirX * xSpeed * ageVh + Math.sin(ageVh * 1.5 + sd.phase) * 0.4;
+          const baseZ = sd.spawnZ + sideDirZ * xSpeed * ageVh + Math.cos(ageVh * 1.5 + sd.phase) * 0.4;
+
+          const curX = baseX * spreadFactor;
+          const curZ = baseZ * spreadFactor;
+
+          // Vertical clamp: 0 to 2.5 units above pad surface (0.8 <= y <= 3.3) in pre-launch
+          // In launch from 0.2, puffs rise with exhaust at half rocket's speed
+          const yOffset = sd.verticalRate * tAge + Math.abs(Math.sin((pLaunch <= 0 ? pVh : 58.0) * 0.25 + sd.phase)) * 0.35;
+          const clampedOffset = clamp(yOffset, 0, 2.5);
+          const baseY = padSurfaceY + clampedOffset;
+          const curY = baseY + exhaustRise;
+
+          sPos[i * 3]     = curX;
+          sPos[i * 3 + 1] = curY;
+          sPos[i * 3 + 2] = curZ;
+
+          // Colour: neutral grey (#a8a8b4 at centre to #6e6e7a at edges)
+          const curDist = Math.hypot(curX, curZ);
+          const currentBankHalfWidth = 9.1 * spreadFactor;
+          const edgeT = clamp(curDist / currentBankHalfWidth, 0, 1);
+
+          const greyR = 0.6588 + (0.4314 - 0.6588) * edgeT;
+          const greyG = 0.6588 + (0.4314 - 0.6588) * edgeT;
+          const greyB = 0.7059 + (0.4784 - 0.7059) * edgeT;
+
+          // Warm flame lighting: #ff6a3d at centre, #ff2a6d at edges
+          const warmR = 1.0;
+          const warmG = 0.4157 + (0.1647 - 0.4157) * edgeT;
+          const warmB = 0.2392 + (0.4275 - 0.2392) * edgeT;
+
+          // Warmth follows flame intensity, strongest near base; puffs > 6 units from base stay mostly grey
+          const engineBaseY = 0.6 + riseY;
+          const distFromBase = Math.hypot(curX - shakeX, curY - engineBaseY, curZ - shakeZ);
+          const distFactor = Math.max(0, 1.0 - distFromBase / 6.0);
+          const glowAmount = flameIntensity * distFactor;
+
+          const puffR = greyR + (warmR - greyR) * glowAmount;
+          const puffG = greyG + (warmG - greyG) * glowAmount;
+          const puffB = greyB + (warmB - greyB) * glowAmount;
+
+          const fadeIn = Math.min(1.0, ageVh / 2.0);
+          const fadeOut = (pLaunch <= 0 && pVh <= 58) ? Math.max(0.0, (sd.lifetimeVh - ageVh) / 2.5) : 1.0;
+          const alpha = sd.peakAlpha * Math.min(fadeIn, fadeOut) * bankIntensity * dissolveFactor;
+
+          sCol[i * 3]     = puffR * alpha;
+          sCol[i * 3 + 1] = puffG * alpha;
+          sCol[i * 3 + 2] = puffB * alpha;
+        } else {
+          sPos[i * 3 + 1] = -9999;
+          sCol[i * 3]     = 0;
+          sCol[i * 3 + 1] = 0;
+          sCol[i * 3 + 2] = 0;
+        }
+      }
+      smokeGeo.attributes.position.needsUpdate = true;
+      smokeGeo.attributes.color.needsUpdate = true;
+
+      // DEV CHECK: At 30vh, log lowest and highest smoke puff y (lowest >= 0.8, highest <= 3.3)
+      if (Math.abs(pVh - 30.0) <= 0.25 && !devLogged30vh) {
+        let lowestY = Infinity;
+        let highestY = -Infinity;
+        let liveCount = 0;
+        for (let i = 0; i < SMOKE_COUNT; i++) {
+          const sd = smokeData[i];
+          const ageVh = pVh - sd.birthVh;
+          if (ageVh >= 0 && ageVh <= sd.lifetimeVh) {
+            const tAge = ageVh / sd.lifetimeVh;
+            const yOffset = sd.verticalRate * tAge + Math.abs(Math.sin(pVh * 0.25 + sd.phase)) * 0.35;
+            const clampedOffset = clamp(yOffset, 0, 2.5);
+            const curY = padSurfaceY + clampedOffset;
+            if (curY < lowestY) lowestY = curY;
+            if (curY > highestY) highestY = curY;
+            liveCount++;
+          }
+        }
+        console.log(`[rocket3d smoke 30vh dev-check] Lowest y: ${lowestY.toFixed(3)}, Highest y: ${highestY.toFixed(3)} (pad surface: ${padSurfaceY.toFixed(3)}, max: ${(padSurfaceY + 2.5).toFixed(3)}, active: ${liveCount}/${SMOKE_COUNT})`);
+        devLogged30vh = true;
+      } else if (pVh < 28 || pVh > 32) {
+        devLogged30vh = false;
+      }
+    }
+
+    // ── 6. CAMERA DOLLY (pre-launch) & CAMERA FOLLOW (pLaunch > 0) ──
+    const baseCamY = padTopY + CAMERA_HEIGHT_ABOVE_PAD; // 6.6
+    let camY = baseCamY;
+    let targetY = padSurfaceY; // 0.8
+    let camShakeX = 0;
+    let camShakeY = 0;
+
+    if (pLaunch > 0) {
+      // Launch phase: camera follow starts at pLaunch 0 (not 0.30), with the same lag
+      const pFollow = Math.min(0.88, pLaunch);
+      const lagBlend = Math.min(1.0, pLaunch / 0.15);
+      const followRiseY = getRocketRiseY(pFollow);
+      camY = baseCamY + followRiseY - (lagBlend * 4.0);
+
+      // Blend the look-at from pad height (padSurfaceY = 0.8) to follow point over pLaunch 0 to 0.15, so there is no jump
+      const followTargetY = ROCKET_MIDPOINT_Y + followRiseY + (lagBlend * 3.0);
+      const lookAtBlend = clamp(pLaunch / 0.15, 0, 1);
+      targetY = padSurfaceY + (followTargetY - padSurfaceY) * lookAtBlend;
+
+      const fovAt088 = 50 + (78 - 50) * 0.88;
+      if (pLaunch <= 0.88) {
+        camera.fov = 50 + (78 - 50) * pLaunch;
+      } else {
+        const tTail = Math.min(1.0, (pLaunch - 0.88) / 0.12);
+        const easeTail = tTail * tTail * (3 - 2 * tTail);
+        camera.fov = fovAt088 + (60 - fovAt088) * easeTail;
+      }
+      camera.updateProjectionMatrix();
+
+      // Small camera shake during launch
+      if (pLaunch >= 0.05 && pLaunch <= 0.70) {
+        const shakeEnv = Math.sin(((pLaunch - 0.05) / 0.65) * Math.PI);
+        camShakeX = Math.sin(pLaunch * 600) * 0.05 * shakeEnv;
+        camShakeY = Math.cos(pLaunch * 600) * 0.03 * shakeEnv;
+      }
+
+      camera.position.set(camShakeX, camY + camShakeY, CAMERA_DISTANCE);
+      camera.lookAt(0, targetY, 0);
+    } else {
+      // Pre-launch phase: CAMERA DOLLY (8vh to 58vh)
+      // Distance goes from ROCKET_VIEW.distance + 6 down to ROCKET_VIEW.distance, ease-out
+      let camDistance = ROCKET_VIEW.distance + 6;
+      if (isReduced) {
+        camDistance = ROCKET_VIEW.distance;
+      } else if (pVh < 8) {
+        camDistance = ROCKET_VIEW.distance + 6;
+      } else if (pVh <= 58) {
+        const tDolly = (pVh - 8) / (58 - 8);
+        const eDolly = 1.0 - Math.pow(1.0 - tDolly, 2); // ease-out
+        camDistance = (ROCKET_VIEW.distance + 6) - 6 * eDolly;
+      } else {
+        camDistance = ROCKET_VIEW.distance;
+      }
+      camera.position.set(0, baseCamY, camDistance);
+      camera.lookAt(0, targetY, 0);
+      camera.fov = 50;
+      camera.updateProjectionMatrix();
+    }
+
+    // Gravity turn
     let pitchRad = 0;
-    if (p > 0.35) {
-      const tPitch = Math.min(1.0, (p - 0.35) / 0.48);
+    if (pLaunch > 0.15) {
+      const tPitch = Math.min(1.0, (pLaunch - 0.15) / 0.65);
       pitchRad = Math.sin(tPitch * Math.PI * 0.5) * THREE.MathUtils.degToRad(24);
     }
     rocketGroup.rotation.z = -pitchRad;
     rocketGroup.rotation.y = THREE.MathUtils.degToRad(30);
 
-    // 2. Camera Follow & Shake
-    // from p = 0.30 on, camera follows rocket upward with lag:
-    // Camera Y = rocket Y - 4 + (the current camera height offset), always looking at a point 3 units above the rocket.
-    // At p = 0.88 to 1.0: camera stops following (holds position and lookAt at p = 0.88 values).
-    // FOV widens from 50 at p = 0.30 to ~73.2 at p = 0.88, then eases down to 60 over p = 0.88 to 1.0.
-    // Add small camera shake (sin(p * 600), max 0.05 units) between p = 0.3 and p = 0.7.
-    const baseCamY = padTopY + CAMERA_HEIGHT_ABOVE_PAD; // 6.6
-    let camY = baseCamY;
-    let targetY = ROCKET_MIDPOINT_Y;
-
-    if (p >= 0.30) {
-      const pFollow = Math.min(0.88, p);
-      const lagBlend = Math.min(1.0, (pFollow - 0.30) / 0.08);
-      const followRiseY = getRocketRiseY(pFollow);
-      camY = baseCamY + followRiseY - (lagBlend * 4.0);
-      targetY = ROCKET_MIDPOINT_Y + followRiseY + (lagBlend * 3.0);
-
-      const fovAt088 = 50 + (78 - 50) * ((0.88 - 0.30) / 0.70); // 73.2
-      if (p <= 0.88) {
-        const fovT = (p - 0.30) / 0.70;
-        camera.fov = 50 + (78 - 50) * fovT;
-      } else {
-        const tTail = Math.min(1.0, (p - 0.88) / 0.12);
-        const easeTail = tTail * tTail * (3 - 2 * tTail);
-        camera.fov = fovAt088 + (60 - fovAt088) * easeTail;
-      }
-      camera.updateProjectionMatrix();
-    } else {
-      if (camera.fov !== 50) {
-        camera.fov = 50;
-        camera.updateProjectionMatrix();
-      }
-    }
-
-    // Small camera shake between p = 0.3 and p = 0.7 (max 0.05 units)
-    let camShakeX = 0;
-    let camShakeY = 0;
-    if (p >= 0.30 && p <= 0.70) {
-      const shakeEnv = Math.sin(((p - 0.30) / 0.40) * Math.PI);
-      camShakeX = Math.sin(p * 600) * 0.05 * shakeEnv;
-      camShakeY = Math.cos(p * 600) * 0.03 * shakeEnv;
-    }
-
-    camera.position.set(camShakeX, camY + camShakeY, CAMERA_DISTANCE);
-    camera.lookAt(0, targetY, 0);
-
-    // 1. Horizon Follows the Camera:
+    // Horizon calculation
     camera.getWorldDirection(camDir);
     camDir.y = 0;
     camDir.normalize();
-
     horizonPoint.copy(camera.position).addScaledVector(camDir, 10000);
     horizonPoint.y = 0;
     horizonPoint.project(camera);
-
     let horizonPct = ((1 - horizonPoint.y) / 2) * 100;
     horizonPct = Math.max(-20, Math.min(120, horizonPct));
     section.style.setProperty('--horizon', horizonPct.toFixed(2) + '%');
 
-    // 2. Ground and Grid endless camera tracking:
+    // Ground tracking
     roofMesh.position.x = camera.position.x;
     roofMesh.position.z = camera.position.z;
     roofMesh.position.y = 0;
-
     gridHelper.position.x = Math.round(camera.position.x / 5) * 5;
     gridHelper.position.z = Math.round(camera.position.z / 5) * 5;
     gridHelper.position.y = 0.01;
-
-    // The star group must follow the camera position so stars never get closer
     starGroup.position.copy(camera.position);
 
-    // 3. Atmospheric Speed Streaks (Mach lines during atmospheric climb)
-    if (p >= 0.32 && p <= 0.72) {
+    // ── 7. FLAME AND FLASH (belong to pLaunch, start at zero) ──
+    if (pLaunch <= 0) {
+      flameGroup.visible = false;
+      rcsGlowMesh.visible = false;
+    } else if (pLaunch >= 0.88) {
+      const flameFade = Math.max(0, 1.0 - (pLaunch - 0.88) / 0.12);
+      innerFlameMesh.scale.set(0.001, 0.001, 0.001);
+      outerFlameMesh.scale.set(0.001, 0.001, 0.001);
+      if (flameFade > 0.001) {
+        rcsGlowMesh.visible = true;
+        rcsGlowMat.opacity = (0.85 + 0.15 * Math.sin(pLaunch * 80)) * flameFade;
+        flameGroup.visible = true;
+      } else {
+        rcsGlowMesh.visible = false;
+        flameGroup.visible = false;
+      }
+    } else {
+      rcsGlowMesh.visible = false;
+      flameGroup.visible = true;
+      // Flame cones appear at pLaunch 0 with length ramping from 0 to full over pLaunch 0 to 0.1, flickering as before
+      const tFlameRamp = clamp(pLaunch / 0.10, 0, 1);
+      const flicker = 1.0 + 0.10 * Math.sin(pLaunch * 900);
+      const currentLen = Math.max(0.01, ROCKET_MAX_FLAME_LEN * tFlameRamp * flicker);
+      innerFlameMesh.scale.set(1.0, currentLen, 1.0);
+      outerFlameMesh.scale.set(1.2, currentLen * 1.15, 1.2);
+    }
+
+    // Flash beat: fires at ignition (pLaunch > 0)
+    flashBeat.set(pLaunch > 0);
+
+    // Shockwave ring
+    if (pLaunch > 0 && pLaunch <= 0.25) {
+      shockwaveMesh.visible = true;
+      const tShock = pLaunch / 0.25;
+      const shockScale = 1.0 + 8.0 * tShock;
+      const shockOpacity = 0.9 * (1.0 - tShock);
+      shockwaveMesh.scale.set(shockScale, 1.0, shockScale);
+      shockwaveMat.opacity = shockOpacity;
+    } else {
+      shockwaveMesh.visible = false;
+    }
+
+    // Speed Streaks
+    if (pLaunch >= 0.15 && pLaunch <= 0.70) {
       let streakFade = 0;
-      if (p < 0.42) {
-        streakFade = (p - 0.32) / 0.10;
-      } else if (p < 0.58) {
+      if (pLaunch < 0.30) {
+        streakFade = (pLaunch - 0.15) / 0.15;
+      } else if (pLaunch < 0.55) {
         streakFade = 1.0;
       } else {
-        streakFade = (0.72 - p) / 0.14;
+        streakFade = (0.70 - pLaunch) / 0.15;
       }
       streakMat.opacity = streakFade * 0.75;
       streakLines.visible = true;
-
       const sArr = streakGeo.attributes.position.array;
       for (let i = 0; i < STREAK_COUNT; i++) {
         const sd = streakData[i];
-        const yMid = ((sd.offsetY - p * sd.speed) % 70) + riseY;
+        const yMid = ((sd.offsetY - pLaunch * sd.speed) % 70) + riseY;
         sArr[i * 6]     = sd.relX;
         sArr[i * 6 + 1] = yMid + sd.len * 0.5;
         sArr[i * 6 + 2] = sd.relZ;
-
         sArr[i * 6 + 3] = sd.relX;
         sArr[i * 6 + 4] = yMid - sd.len * 0.5;
         sArr[i * 6 + 5] = sd.relZ;
@@ -736,17 +1305,17 @@ export function initRocket3D() {
       streakLines.visible = false;
     }
 
-    // 5. Sky to Black: opacity going from 0 at p = 0.45 to 1 at p = 0.90
+    // Sky to black (in space)
     let skyOpacity = 0;
-    if (p >= 0.45) {
-      skyOpacity = Math.min(1.0, (p - 0.45) / (0.90 - 0.45));
+    if (pLaunch >= 0.40) {
+      skyOpacity = Math.min(1.0, (pLaunch - 0.40) / (0.85 - 0.40));
     }
     skyBlackOverlay.style.opacity = skyOpacity.toFixed(3);
     skyBlackOverlay.style.display = skyOpacity > 0 ? 'block' : 'none';
 
-    // 6. Stars: material opacity from 0 at p = 0.60 to 1 at p = 0.90
-    if (p >= 0.60) {
-      const starOpacity = Math.min(1.0, (p - 0.60) / (0.90 - 0.60));
+    // Stars
+    if (pLaunch >= 0.50) {
+      const starOpacity = Math.min(1.0, (pLaunch - 0.50) / (0.85 - 0.50));
       starPoints.material.opacity = starOpacity;
       starGroup.visible = true;
     } else {
@@ -754,97 +1323,44 @@ export function initRocket3D() {
       starGroup.visible = false;
     }
 
-    // 7. Horizon and Grid Fade: fade ground grid and fog opacity out between p = 0.35 and p = 0.7
-    // From p = 0.90, set pad, ground, and grid visible = false
+    // Ground and grid fade: rocket & pad fade in 8 to 16vh, then ground fade takes over after pLaunch >= 0.20
+    padBeat.set(pLaunch > 0);
+    const preLaunchPadFade = isReduced ? 1.0 : (pVh < 8 ? 0 : clamp((pVh - 8) / (16 - 8), 0, 1));
     let groundFade = 1.0;
-    if (p >= 0.35) {
-      groundFade = Math.max(0, 1.0 - (p - 0.35) / (0.70 - 0.35));
+    if (pLaunch >= 0.20) {
+      groundFade = Math.max(0, 1.0 - (pLaunch - 0.20) / (0.60 - 0.20));
     }
-    const showGroundElements = p < 0.90;
-    gridHelper.material.opacity = 0.12 * groundFade;
-    gridHelper.visible = groundFade > 0.001 && showGroundElements;
-    scene.fog.density = 0.006 * groundFade;
-    roofMat.opacity = groundFade;
+    const padAlpha = isReduced ? 1.0 : (preLaunchPadFade * groundFade);
+    const showGroundElements = isReduced ? true : (pVh >= 8 && pLaunch < 0.85);
+    gridHelper.material.opacity = 0.12 * padAlpha;
+    gridHelper.visible = padAlpha > 0.001 && showGroundElements;
+    scene.fog.density = 0.006 * padAlpha;
+    roofMat.opacity = padAlpha;
     roofMat.transparent = true;
     roofMesh.visible = showGroundElements;
     padGroup.visible = showGroundElements;
-    padMat.opacity = groundFade;
+    padMat.opacity = padAlpha;
     padMat.transparent = true;
     padMesh.visible = showGroundElements;
-    edgeMat.opacity = groundFade;
+    edgeMat.opacity = padAlpha;
     edgeMat.transparent = true;
     edgeNorth.visible = showGroundElements;
     edgeSouth.visible = showGroundElements;
     edgeEast.visible = showGroundElements;
     edgeWest.visible = showGroundElements;
 
-    // 8. White Flash Overlay: fades in and out between p = 0.15 and 0.30 (peak 0.9 at p = 0.22)
-    let flashOpacity = 0;
-    if (p >= 0.15 && p <= 0.30) {
-      if (p <= 0.22) {
-        flashOpacity = ROCKET_FLASH_PEAK_OPACITY * ((p - 0.15) / (0.22 - 0.15));
-      } else {
-        flashOpacity = ROCKET_FLASH_PEAK_OPACITY * ((0.30 - p) / (0.30 - 0.22));
-      }
-    }
-    flashOverlay.style.opacity = flashOpacity.toFixed(3);
-    flashOverlay.style.display = flashOpacity > 0.001 ? 'block' : 'none';
-
-    // 9. Flame & MECO
-    if (p < 0.15) {
-      flameGroup.visible = false;
-    } else if (p >= 0.88) {
-      // MECO (Main Engine Cutoff): main flame cuts off in orbit, gentle cyan RCS thruster glow fades with tail
-      const flameFade = Math.max(0, 1.0 - (p - 0.88) / 0.12);
-      innerFlameMesh.scale.set(0.001, 0.001, 0.001);
-      outerFlameMesh.scale.set(0.001, 0.001, 0.001);
-      if (flameFade > 0.001) {
-        rcsGlowMesh.visible = true;
-        rcsGlowMat.opacity = (0.85 + 0.15 * Math.sin(p * 80)) * flameFade;
-        flameGroup.visible = true;
-      } else {
-        rcsGlowMesh.visible = false;
-        flameGroup.visible = false;
-      }
-    } else {
-      rcsGlowMesh.visible = false;
-      flameGroup.visible = true;
-      const tFlame = Math.min(1.0, (p - 0.15) / (0.50 - 0.15));
-      const baseLen = ROCKET_MAX_FLAME_LEN * tFlame;
-      const flicker = 1.0 + 0.10 * Math.sin(p * 900);
-      const currentLen = Math.max(0.01, baseLen * flicker);
-
-      innerFlameMesh.scale.set(1.0, currentLen, 1.0);
-      outerFlameMesh.scale.set(1.2, currentLen * 1.15, 1.2);
-    }
-
-    // 10. Shockwave Ring: scale 1 to 9, opacity 0.9 to 0 between p = 0.20 and 0.40
-    if (p >= 0.20 && p <= 0.40) {
-      shockwaveMesh.visible = true;
-      const tShock = (p - 0.20) / (0.40 - 0.20);
-      const shockScale = 1.0 + 8.0 * tShock;
-      const shockOpacity = 0.9 * (1.0 - tShock);
-      shockwaveMesh.scale.set(shockScale, 1.0, shockScale);
-      shockwaveMat.opacity = shockOpacity;
-    } else {
-      shockwaveMesh.visible = false;
-    }
-
-    // 11. Exhaust Particles
+    // Exhaust particles
     const posArr = particleGeo.attributes.position.array;
     const colArr = particleGeo.attributes.color.array;
-
     for (let i = 0; i < PARTICLE_COUNT; i++) {
       const pData = particlesData[i];
-      const age = p - pData.birth;
-      if (age >= 0 && age <= pData.lifetime && p < 0.88) {
+      const age = pLaunch - pData.birth;
+      if (pLaunch > 0 && age >= 0 && age <= pData.lifetime && pLaunch < 0.88) {
         const tLife = age / pData.lifetime;
         const fade = 1.0 - tLife;
-
         posArr[i * 3]     = pData.driftX * age * 40;
         posArr[i * 3 + 1] = pData.birthRocketY + pData.driftY * age * 40;
         posArr[i * 3 + 2] = pData.driftZ * age * 40;
-
         colArr[i * 3]     = pData.baseR * fade;
         colArr[i * 3 + 1] = pData.baseG * fade;
         colArr[i * 3 + 2] = pData.baseB * fade;
@@ -858,11 +1374,11 @@ export function initRocket3D() {
     particleGeo.attributes.position.needsUpdate = true;
     particleGeo.attributes.color.needsUpdate = true;
 
-    // 12. Space Dust / Orbital Ice Crystals (Zero-G space float, fades out before p = 1.0)
-    if (p >= 0.65 && p < 1.0) {
-      let dustFade = Math.min(1.0, (p - 0.65) / 0.15);
-      if (p >= 0.88) {
-        dustFade *= Math.max(0, 1.0 - (p - 0.88) / 0.10);
+    // Space dust
+    if (pLaunch >= 0.60 && pLaunch < 1.0) {
+      let dustFade = Math.min(1.0, (pLaunch - 0.60) / 0.15);
+      if (pLaunch >= 0.88) {
+        dustFade *= Math.max(0, 1.0 - (pLaunch - 0.88) / 0.10);
       }
       if (dustFade > 0.001) {
         dustMat.opacity = dustFade * 0.85;
@@ -870,9 +1386,9 @@ export function initRocket3D() {
         const dArr = dustGeo.attributes.position.array;
         for (let i = 0; i < DUST_COUNT; i++) {
           const dd = dustData[i];
-          dArr[i * 3]     = dd.baseX + Math.sin(p * 20 * dd.driftSpd) * 0.8;
-          dArr[i * 3 + 1] = riseY + dd.baseY + Math.cos(p * 15 * dd.driftSpd) * 0.8;
-          dArr[i * 3 + 2] = dd.baseZ + Math.sin(p * 18 * dd.driftSpd) * 0.8;
+          dArr[i * 3]     = dd.baseX + Math.sin(pLaunch * 20 * dd.driftSpd) * 0.8;
+          dArr[i * 3 + 1] = riseY + dd.baseY + Math.cos(pLaunch * 15 * dd.driftSpd) * 0.8;
+          dArr[i * 3 + 2] = dd.baseZ + Math.sin(pLaunch * 18 * dd.driftSpd) * 0.8;
         }
         dustGeo.attributes.position.needsUpdate = true;
       } else {
@@ -882,7 +1398,29 @@ export function initRocket3D() {
       dustPoints.visible = false;
     }
 
-    // Render frame
+    // ── 9. HOT CORE: 20 additive sprites (#ffd27a, size 2 to 4) at engine base, visible from pLaunch 0 to 0.25 ──
+    if (!isReduced && pLaunch > 0 && pLaunch <= 0.25) {
+      hotCoreGroup.visible = true;
+      const coreFade = 1.0 - pLaunch / 0.25;
+      const engineY = 0.6 + riseY;
+      for (let i = 0; i < HOT_CORE_COUNT; i++) {
+        const cd = hotCoreData[i];
+        const cs = hotCoreSprites[i];
+        const coreFlicker = 0.85 + 0.15 * Math.sin(pLaunch * 800 + cd.phase);
+        const coreAlpha = coreFade * coreFlicker * 0.9;
+        cs.material.opacity = coreAlpha;
+        const coreX = shakeX + cd.offsetX + Math.sin(pLaunch * 300 + cd.phase) * 0.1;
+        const coreY = engineY + cd.offsetY;
+        const coreZ = shakeZ + cd.offsetZ + Math.cos(pLaunch * 300 + cd.phase) * 0.1;
+        cs.position.set(coreX, coreY, coreZ);
+        const curCoreSize = cd.baseSize * (0.8 + 0.4 * (1.0 - coreFade));
+        cs.scale.set(curCoreSize, curCoreSize, 1.0);
+        cs.visible = true;
+      }
+    } else {
+      hotCoreGroup.visible = false;
+    }
+
     renderer.render(scene, camera);
   }
 
@@ -894,6 +1432,7 @@ export function initRocket3D() {
     camera.aspect = newW / newH;
     camera.updateProjectionMatrix();
     renderer.setSize(newW, newH);
+    recomputeWindowScreenPos();
     renderScene(lastProgress);
   }
   window.addEventListener('resize', onWindowResize);
@@ -901,8 +1440,7 @@ export function initRocket3D() {
   // ── 10. ScrollTrigger Setup (Tracking scroll progress p) ──
   let isSceneActive = true;
 
-  const rocketLen = CONFIG.scrollLengths?.rocket || 300;
-  const total = rocketLen + irisLen;
+  const rocketLen = CONFIG.scrollLengths?.rocket || rocketTotalLen || 344;
 
   function clamp(val, min = 0, max = 1) {
     return Math.min(max, Math.max(min, val));
@@ -912,20 +1450,20 @@ export function initRocket3D() {
     id: 'rocket3d-trigger',
     trigger: section,
     start: 'top top',
-    end: () => `+=${window.innerHeight * total / 100}`,
+    end: () => `+=${window.innerHeight * rocketLen / 100}`,
     pin: true,
     scrub: 0.5,
     invalidateOnRefresh: true,
     onToggle: (self) => {
       isSceneActive = self.isActive;
       if (isSceneActive) {
-        const pRocket = clamp((self.progress * total - irisLen) / rocketLen, 0, 1);
+        const pRocket = self.progress;
         lastProgress = pRocket;
         renderScene(pRocket);
       }
     },
     onUpdate: (self) => {
-      const pRocket = clamp((self.progress * total - irisLen) / rocketLen, 0, 1);
+      const pRocket = self.progress;
       lastProgress = pRocket;
       if (isSceneActive) {
         renderScene(pRocket);
@@ -944,17 +1482,30 @@ export function initRocket3D() {
     window.removeEventListener('resize', onWindowResize);
     ScrollTrigger.getById('rocket3d-trigger')?.kill();
 
+    flashBeat.tl.kill();
+    padBeat.tl.kill();
+
+    if (skyGradientLayer && skyGradientLayer.parentNode) {
+      skyGradientLayer.parentNode.removeChild(skyGradientLayer);
+    }
     if (skyBlackOverlay && skyBlackOverlay.parentNode) {
       skyBlackOverlay.parentNode.removeChild(skyBlackOverlay);
+    }
+    if (blackStartOverlay && blackStartOverlay.parentNode) {
+      blackStartOverlay.parentNode.removeChild(blackStartOverlay);
     }
     if (flashOverlay && flashOverlay.parentNode) {
       flashOverlay.parentNode.removeChild(flashOverlay);
     }
+    if (arrivalRingEl && arrivalRingEl.parentNode) {
+      arrivalRingEl.parentNode.removeChild(arrivalRingEl);
+    }
+
 
     // Dispose all geometries
     [
       roofGeo, gridHelper?.geometry,
-      shockwaveGeo, particleGeo, streakGeo, starPoints?.geometry, dustGeo,
+      shockwaveGeo, particleGeo, streakGeo, starPoints?.geometry, dustGeo, smokeGeo,
       ...(padGroup?.userData?.geometries || []),
       ...(rocketGroup?.userData?.geometries || []),
     ].forEach((g) => g?.dispose());
@@ -962,16 +1513,28 @@ export function initRocket3D() {
     // Dispose all materials
     [
       roofMat, gridHelper?.material,
-      shockwaveMat, particleMat, streakMat, starPoints?.material, dustMat,
+      shockwaveMat, particleMat, streakMat, starPoints?.material, dustMat, smokeMat,
       ...(padGroup?.userData?.materials || []),
       ...(rocketGroup?.userData?.materials || []),
     ].forEach((m) => m?.dispose());
 
     particleTexture?.dispose();
+    smokeTexture?.dispose();
+
+    hotCoreSprites.forEach((s) => s.material?.dispose());
+    if (hotCoreGroup && hotCoreGroup.parent) {
+      hotCoreGroup.parent.remove(hotCoreGroup);
+    }
 
     renderer.dispose();
     if (renderer.domElement && renderer.domElement.parentNode) {
       renderer.domElement.parentNode.removeChild(renderer.domElement);
     }
   };
+
+  disposeRocket3D.dispose = disposeRocket3D;
+  disposeRocket3D.getWindowPosScreen = () => ({ ...windowPosScreen });
+  disposeRocket3D.getWindowCube = () => rocketGroup?.userData?.windowCube;
+
+  return disposeRocket3D;
 }
